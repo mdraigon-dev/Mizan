@@ -1,0 +1,1789 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mizan — ميزان</title>
+<meta name="theme-color" content="#0a1419">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = { theme: { extend: { colors: {
+    accent: '#00CED1', 'accent-2': '#46B3A5', 'accent-deep': '#2E6D92',
+    credit: '#46B3A5', debit: '#FE4773', gold: '#F6D68D', violet: '#8F30A1',
+    ink: '#0a1419', 'ink-2': '#0f1c24',
+  } } } }
+</script>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  html, body { background: #0a1419; color: #e7eef2; min-height: 100%; }
+  body { font-family: 'Segoe UI', Tahoma, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2c3e48; border-radius: 3px; }
+  input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); }
+  #boot { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; color:#7c95a3; font-size:14px; }
+  #root:not(:empty) ~ #boot { display:none; }
+  .banner-pattern { background-image: radial-gradient(circle at 20% 50%, rgba(0,206,209,0.15) 0%, transparent 35%), radial-gradient(circle at 80% 50%, rgba(246,214,141,0.10) 0%, transparent 35%), radial-gradient(circle at 50% 50%, rgba(46,109,146,0.20) 0%, transparent 60%); }
+  .banner-pattern-bottom { background-image: radial-gradient(circle at 80% 50%, rgba(0,206,209,0.12) 0%, transparent 40%), radial-gradient(circle at 20% 50%, rgba(254,71,115,0.08) 0%, transparent 40%); }
+  @keyframes shimmer { 0%,100% { opacity:.6 } 50% { opacity:1 } }
+  @keyframes slideIn { from { transform: translateY(20px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
+  .shimmer { animation: shimmer 3s ease-in-out infinite; }
+  .toast-anim { animation: slideIn 0.25s ease-out; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="boot">جاري التحميل… · Loading…</div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useMemo, useCallback, useRef, Fragment } = React;
+
+// ============== TRANSLATIONS ==============
+const T = {
+  ar: {
+    appName: 'ميزان', tagline: 'سجل الديون والحسابات',
+    search: 'بحث', addCustomer: 'إضافة حساب', customerName: 'اسم الحساب',
+    addAmount: 'إضافة مبلغ', amount: 'المبلغ', details: 'التفاصيل', date: 'التاريخ',
+    balance: 'الرصيد', category: 'التصنيف', categoryHint: 'اختياري',
+    forHim: 'له', onHim: 'عليه', totalForHim: 'له', totalOnHim: 'عليه',
+    save: 'حفظ', cancel: 'إلغاء', delete: 'حذف', edit: 'تعديل', create: 'إنشاء',
+    settings: 'الإعدادات', language: 'اللغة', currency: 'العملة',
+    defaultCurrency: 'العملة الافتراضية', profile: 'الملف الشخصي',
+    name: 'الاسم', phone: 'رقم الهاتف', notes: 'ملاحظات',
+    backup: 'النسخ الاحتياطي', saveBackupMenu: 'حفظ نسخة احتياطية',
+    restoreBackupMenu: 'استرجاع قاعدة البيانات', googleDrive: 'جوجل درايف',
+    contactSupport: 'للتواصل والدعم', about: 'حول البرنامج',
+    logout: 'تسجيل الخروج',
+    reports: 'التقارير', rTotals: 'تقرير - اجمالي المبالغ',
+    rDetails: 'تقرير - تفاصيل كل المبالغ', rCategories: 'تقرير - اجمالي التصنيفات',
+    rMovement: 'تقرير - حركة الحسابات', closeAccount: 'تسكير الحساب',
+    calculator: 'الآلة الحاسبة', gold: 'ذهب', silver: 'فضة', perOunce: 'للأونصة',
+    converter: 'محول العملات', from: 'من', to: 'إلى', flip: 'تبديل',
+    noCustomers: 'لا توجد حسابات. اضغط + للإضافة.',
+    noTransactions: 'لا توجد معاملات.',
+    confirmDelete: 'هل أنت متأكد من الحذف؟',
+    confirmCloseAccount: 'سيتم تجميع الرصيد في معاملة واحدة. متابعة؟',
+    confirmLogout: 'هل تريد حفظ نسخة احتياطية قبل تسجيل الخروج؟',
+    closing: 'تسكير حساب', transactions: 'معاملات',
+    grandTotal: 'الإجمالي العام', refresh: 'تحديث',
+    backupNote: 'احفظ بياناتك بنسخة JSON. اختياري: حماية بكلمة مرور.',
+    restoreWarning: 'سيتم استبدال البيانات الحالية. متابعة؟',
+    welcome: 'مرحباً بك في ميزان', useValue: 'استخدم هذه القيمة',
+    storageNote: 'بياناتك محفوظة في متصفحك على هذا الجهاز.',
+    customer: 'الحساب', type: 'النوع',
+    contactBody: 'للاقتراحات والدعم الفني، تواصل معنا. يمكنك تصدير بياناتك في أي وقت.',
+    exportPDF: 'PDF', exportExcel: 'Excel', exportWord: 'Word',
+    uncategorized: 'بدون تصنيف', home: 'الرئيسية',
+    encryptOn: 'مع كلمة مرور (مشفر)', encryptOff: 'بدون تشفير',
+    encryptDesc: 'سيتم تشفير ملف النسخة الاحتياطية. ستحتاج إلى كلمة المرور لاستعادته.',
+    password: 'كلمة المرور', passwordPrompt: 'أدخل كلمة المرور لفك التشفير',
+    passwordRequired: 'كلمة المرور مطلوبة', passwordWrong: 'كلمة المرور خاطئة',
+    saveBackupTitle: 'حفظ نسخة احتياطية', digitsOnly: 'أرقام فقط',
+    driveTitle: 'مزامنة جوجل درايف',
+    driveExplain: 'لرفع النسخ الاحتياطية مباشرة إلى جوجل درايف، يتطلب الأمر إعدادًا لمرة واحدة:',
+    driveStep1: '١. اذهب إلى Google Cloud Console وأنشئ مشروعًا جديدًا.',
+    driveStep2: '٢. فعّل Google Drive API.',
+    driveStep3: '٣. أنشئ OAuth Client ID (نوع: Web application).',
+    driveStep4: '٤. أضف رابط استضافة هذا الملف إلى "Authorized JavaScript origins".',
+    driveStep5: '٥. الصق Client ID أدناه.',
+    driveClientId: 'OAuth Client ID', driveSave: 'حفظ المعرف',
+    driveUpload: 'رفع النسخة الاحتياطية إلى Drive',
+    driveUploaded: 'تم الرفع بنجاح إلى جوجل درايف ✓', driveError: 'فشل الاتصال بـ Drive',
+    driveLocalNote: 'ملاحظة: لا يعمل OAuth عند فتح الملف مباشرة (file://). يجب استضافة الملف.',
+    driveQuickSave: 'أو احفظ نسخة محلية الآن', open: 'فتح',
+    // Auth
+    login: 'تسجيل الدخول', signUp: 'إنشاء حساب',
+    username: 'اسم المستخدم', confirmPassword: 'تأكيد كلمة المرور',
+    haveAccount: 'لديك حساب؟ سجّل الدخول', noAccount: 'مستخدم جديد؟ أنشئ حساب',
+    loginToContinue: 'سجّل الدخول للمتابعة',
+    createAccount: 'أنشئ حساباً جديداً',
+    invalidLogin: 'اسم المستخدم أو كلمة المرور غير صحيحة',
+    passwordsNoMatch: 'كلمات المرور غير متطابقة',
+    minPassword: 'كلمة المرور قصيرة جداً (الحد الأدنى ٤ أحرف)',
+    minUsername: 'اسم المستخدم قصير جداً',
+    userExists: 'اسم المستخدم موجود مسبقاً',
+    foundOldData: 'تم العثور على بيانات سابقة. هل تريد نقلها إلى حسابك الجديد؟',
+    welcomeBack: 'مرحباً بعودتك',
+    changePassword: 'تغيير كلمة المرور',
+    currentPassword: 'كلمة المرور الحالية', newPassword: 'كلمة المرور الجديدة',
+    passwordChanged: 'تم تغيير كلمة المرور',
+    multiUserNote: 'يمكن لعدة مستخدمين الدخول على هذا الجهاز، كل منهم يرى بياناته فقط.',
+    // Per-account export
+    exportFor: 'تصدير تقرير لـ', detailedReport: 'تقرير مفصل',
+    error: 'حدث خطأ', errorBoundary: 'حدث خطأ في التطبيق. حدّث الصفحة للمتابعة.',
+    reload: 'تحديث',
+  },
+  en: {
+    appName: 'Mizan', tagline: 'Ledger & accounts',
+    search: 'Search', addCustomer: 'Add account', customerName: 'Account name',
+    addAmount: 'Add amount', amount: 'Amount', details: 'Details', date: 'Date',
+    balance: 'Balance', category: 'Category', categoryHint: 'Optional',
+    forHim: 'Credit', onHim: 'Debit', totalForHim: 'Owed to you', totalOnHim: 'You owe',
+    save: 'Save', cancel: 'Cancel', delete: 'Delete', edit: 'Edit', create: 'Create',
+    settings: 'Settings', language: 'Language', currency: 'Currency',
+    defaultCurrency: 'Default currency', profile: 'Profile',
+    name: 'Name', phone: 'Phone number', notes: 'Notes',
+    backup: 'Backup', saveBackupMenu: 'Save backup',
+    restoreBackupMenu: 'Restore database', googleDrive: 'Google Drive',
+    contactSupport: 'Contact & support', about: 'About', logout: 'Log out',
+    reports: 'Reports', rTotals: 'Totals report', rDetails: 'Detailed report',
+    rCategories: 'Categories report', rMovement: 'Account movement',
+    closeAccount: 'Close account',
+    calculator: 'Calculator', gold: 'Gold', silver: 'Silver', perOunce: '/oz',
+    converter: 'Currency converter', from: 'From', to: 'To', flip: 'Swap',
+    noCustomers: 'No accounts yet. Tap + to add one.',
+    noTransactions: 'No transactions yet.',
+    confirmDelete: 'Delete this entry?',
+    confirmCloseAccount: 'This will roll all entries into one balance. Continue?',
+    confirmLogout: 'Save a backup before logging out?',
+    closing: 'Account closure', transactions: 'transactions',
+    grandTotal: 'Grand total', refresh: 'Refresh',
+    backupNote: 'Save your data as JSON. Optionally protect it with a password.',
+    restoreWarning: 'This will replace all current data. Continue?',
+    welcome: 'Welcome to Mizan', useValue: 'Use this value',
+    storageNote: 'Your data is saved locally in this browser on this device.',
+    customer: 'Account', type: 'Type',
+    contactBody: 'For suggestions and support, reach out. You can export your data anytime.',
+    exportPDF: 'PDF', exportExcel: 'Excel', exportWord: 'Word',
+    uncategorized: 'Uncategorized', home: 'Home',
+    encryptOn: 'With password (encrypted)', encryptOff: 'No encryption',
+    encryptDesc: 'The backup file will be encrypted. You will need the password to restore it.',
+    password: 'Password', passwordPrompt: 'Enter password to decrypt',
+    passwordRequired: 'Password required', passwordWrong: 'Wrong password',
+    saveBackupTitle: 'Save backup', digitsOnly: 'Digits only',
+    driveTitle: 'Google Drive sync',
+    driveExplain: 'To upload backups directly to Google Drive, a one-time setup is required:',
+    driveStep1: '1. Go to Google Cloud Console and create a new project.',
+    driveStep2: '2. Enable the Google Drive API.',
+    driveStep3: '3. Create an OAuth Client ID (Type: Web application).',
+    driveStep4: '4. Add this app\'s hosted URL to "Authorized JavaScript origins".',
+    driveStep5: '5. Paste the Client ID below.',
+    driveClientId: 'OAuth Client ID', driveSave: 'Save ID',
+    driveUpload: 'Upload backup to Drive',
+    driveUploaded: 'Successfully uploaded to Google Drive ✓', driveError: 'Could not connect to Drive',
+    driveLocalNote: 'Note: OAuth does not work when the file is opened directly (file://). Host the file.',
+    driveQuickSave: 'Or save a local copy now', open: 'Open',
+    login: 'Sign in', signUp: 'Create account',
+    username: 'Username', confirmPassword: 'Confirm password',
+    haveAccount: 'Have an account? Sign in', noAccount: 'New user? Create account',
+    loginToContinue: 'Sign in to continue', createAccount: 'Create a new account',
+    invalidLogin: 'Invalid username or password',
+    passwordsNoMatch: 'Passwords do not match',
+    minPassword: 'Password too short (minimum 4 characters)',
+    minUsername: 'Username too short',
+    userExists: 'Username already exists',
+    foundOldData: 'Existing data found. Migrate it to your new account?',
+    welcomeBack: 'Welcome back',
+    changePassword: 'Change password',
+    currentPassword: 'Current password', newPassword: 'New password',
+    passwordChanged: 'Password changed',
+    multiUserNote: 'Multiple users can sign in on this device, each sees only their own data.',
+    exportFor: 'Export report for', detailedReport: 'Detailed report',
+    error: 'Error', errorBoundary: 'The app encountered an error. Reload to continue.',
+    reload: 'Reload',
+  },
+};
+
+const CURRENCIES = ['USD','EUR','GBP','JPY','CHF','CAD','AUD','NZD','CNY','HKD','SGD','SYP','EGP','JOD','SAR','AED','KWD','QAR','OMR','BHD','LBP','IQD','YER','TRY','ILS','INR','PKR','BDT','KRW','IDR','MYR','THB','VND','PHP','TWD','ZAR','NGN','KES','MAD','DZD','TND','LYD','ETB','GHS','UGX','BRL','MXN','ARS','CLP','COP','PEN','RUB','UAH','PLN','CZK','HUF','RON','NOK','SEK','DKK'];
+const CL = {
+  USD:{ar:'دولار أمريكي',en:'US Dollar'},EUR:{ar:'يورو',en:'Euro'},GBP:{ar:'إسترليني',en:'British Pound'},JPY:{ar:'ين ياباني',en:'Japanese Yen'},CHF:{ar:'فرنك سويسري',en:'Swiss Franc'},CAD:{ar:'دولار كندي',en:'Canadian Dollar'},AUD:{ar:'دولار أسترالي',en:'Australian Dollar'},NZD:{ar:'دولار نيوزيلندي',en:'NZ Dollar'},CNY:{ar:'يوان صيني',en:'Chinese Yuan'},HKD:{ar:'دولار هونج كونج',en:'HK Dollar'},SGD:{ar:'دولار سنغافوري',en:'Singapore Dollar'},SYP:{ar:'ليرة سورية',en:'Syrian Pound'},EGP:{ar:'جنيه مصري',en:'Egyptian Pound'},JOD:{ar:'دينار أردني',en:'Jordanian Dinar'},SAR:{ar:'ريال سعودي',en:'Saudi Riyal'},AED:{ar:'درهم إماراتي',en:'UAE Dirham'},KWD:{ar:'دينار كويتي',en:'Kuwaiti Dinar'},QAR:{ar:'ريال قطري',en:'Qatari Riyal'},OMR:{ar:'ريال عماني',en:'Omani Rial'},BHD:{ar:'دينار بحريني',en:'Bahraini Dinar'},LBP:{ar:'ليرة لبنانية',en:'Lebanese Pound'},IQD:{ar:'دينار عراقي',en:'Iraqi Dinar'},YER:{ar:'ريال يمني',en:'Yemeni Rial'},TRY:{ar:'ليرة تركية',en:'Turkish Lira'},ILS:{ar:'شيكل',en:'Israeli Shekel'},INR:{ar:'روبية هندية',en:'Indian Rupee'},PKR:{ar:'روبية باكستانية',en:'Pakistani Rupee'},BDT:{ar:'تاكا',en:'Bangladeshi Taka'},KRW:{ar:'وون كوري',en:'Korean Won'},IDR:{ar:'روبية إندونيسية',en:'Indonesian Rupiah'},MYR:{ar:'رينغيت',en:'Malaysian Ringgit'},THB:{ar:'بات',en:'Thai Baht'},VND:{ar:'دونغ',en:'Vietnamese Dong'},PHP:{ar:'بيزو فلبيني',en:'Philippine Peso'},TWD:{ar:'دولار تايواني',en:'Taiwan Dollar'},ZAR:{ar:'راند',en:'South African Rand'},NGN:{ar:'نايرا',en:'Nigerian Naira'},KES:{ar:'شلن كيني',en:'Kenyan Shilling'},MAD:{ar:'درهم مغربي',en:'Moroccan Dirham'},DZD:{ar:'دينار جزائري',en:'Algerian Dinar'},TND:{ar:'دينار تونسي',en:'Tunisian Dinar'},LYD:{ar:'دينار ليبي',en:'Libyan Dinar'},ETB:{ar:'بير إثيوبي',en:'Ethiopian Birr'},GHS:{ar:'سيدي غاني',en:'Ghanaian Cedi'},UGX:{ar:'شلن أوغندي',en:'Ugandan Shilling'},BRL:{ar:'ريال برازيلي',en:'Brazilian Real'},MXN:{ar:'بيزو مكسيكي',en:'Mexican Peso'},ARS:{ar:'بيزو أرجنتيني',en:'Argentine Peso'},CLP:{ar:'بيزو تشيلي',en:'Chilean Peso'},COP:{ar:'بيزو كولومبي',en:'Colombian Peso'},PEN:{ar:'سول بيروفي',en:'Peruvian Sol'},RUB:{ar:'روبل',en:'Russian Ruble'},UAH:{ar:'هريفنا',en:'Ukrainian Hryvnia'},PLN:{ar:'زلوتي',en:'Polish Zloty'},CZK:{ar:'كرونة تشيكية',en:'Czech Koruna'},HUF:{ar:'فورنت',en:'Hungarian Forint'},RON:{ar:'لو روماني',en:'Romanian Leu'},NOK:{ar:'كرونة نرويجية',en:'Norwegian Krone'},SEK:{ar:'كرونة سويدية',en:'Swedish Krona'},DKK:{ar:'كرونة دنماركية',en:'Danish Krone'},
+};
+const cName = (c, lang) => (CL[c] && CL[c][lang]) ? CL[c][lang] : c;
+
+const USERS_KEY = 'mizan_users_v1';
+const SESSION_KEY = 'mizan_session_v1';
+const DATA_PREFIX = 'mizan_data_';
+const DRIVE_CLIENT_ID_KEY = 'mizan_drive_client_id';
+const LEGACY_DATA_KEY = 'mizan_data_v1';
+
+const fmt = (n) => (n == null || isNaN(n)) ? '0' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const fmtDate = (iso) => {
+  try { const d = new Date(iso); const p = (x) => String(x).padStart(2, '0');
+    return p(d.getDate()) + '-' + p(d.getMonth() + 1) + '-' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  } catch (e) { return iso || ''; }
+};
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const safeJSON = (s, fb) => { try { return JSON.parse(s); } catch (e) { return fb; } };
+
+const defaultData = () => ({ customers: [], settings: { lang: 'ar', defaultCurrency: 'USD', profile: { name: '', phone: '', notes: '' } } });
+const loadUsers = () => safeJSON(localStorage.getItem(USERS_KEY), {}) || {};
+const saveUsers = (u) => { try { localStorage.setItem(USERS_KEY, JSON.stringify(u)); } catch (e) {} };
+const loadSession = () => safeJSON(localStorage.getItem(SESSION_KEY), null);
+const saveSession = (s) => { try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (e) {} };
+const clearSession = () => { try { localStorage.removeItem(SESSION_KEY); } catch (e) {} };
+const dataKey = (u) => DATA_PREFIX + u + '_v1';
+const loadUserData = (u) => {
+  const raw = localStorage.getItem(dataKey(u));
+  if (!raw) return defaultData();
+  const p = safeJSON(raw, null);
+  return (p && p.customers && p.settings) ? p : defaultData();
+};
+const saveUserData = (u, d) => { try { localStorage.setItem(dataKey(u), JSON.stringify(d)); } catch (e) {} };
+
+// ============== CRYPTO ==============
+const b64encode = (buf) => { const a = new Uint8Array(buf); let s = ''; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); };
+const b64decode = (s) => { const x = atob(s); const a = new Uint8Array(x.length); for (let i = 0; i < x.length; i++) a[i] = x.charCodeAt(i); return a; };
+
+const hashPassword = async (password, saltBytes) => {
+  const enc = new TextEncoder();
+  const km = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: saltBytes, iterations: 120000, hash: 'SHA-256' }, km, 256);
+  return b64encode(bits);
+};
+const verifyPassword = async (password, storedHash, saltB64) => {
+  const h = await hashPassword(password, b64decode(saltB64));
+  return h === storedHash;
+};
+const newSalt = () => crypto.getRandomValues(new Uint8Array(16));
+
+const encryptJSON = async (jsonStr, password) => {
+  const enc = new TextEncoder();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const km = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 120000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(jsonStr));
+  return JSON.stringify({ mizan_encrypted: true, version: 1, alg: 'AES-GCM-256/PBKDF2-SHA256-120k', salt: b64encode(salt), iv: b64encode(iv), data: b64encode(ct) }, null, 2);
+};
+const decryptJSON = async (encStr, password) => {
+  const obj = JSON.parse(encStr);
+  if (!obj || !obj.mizan_encrypted) throw new Error('not_encrypted');
+  const enc = new TextEncoder();
+  const km = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64decode(obj.salt), iterations: 120000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64decode(obj.iv) }, key, b64decode(obj.data));
+  return new TextDecoder().decode(pt);
+};
+
+// ============== EXPORT ==============
+const downloadFile = (content, filename, type) => {
+  const blob = content instanceof Blob ? content : new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+const LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="48" height="48" fill="none" stroke="#00CED1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="10" r="2.5" fill="#00CED1"/><line x1="32" y1="12" x2="32" y2="52"/><line x1="14" y1="20" x2="50" y2="20"/><line x1="14" y1="20" x2="14" y2="28" stroke-width="1.5"/><line x1="50" y1="20" x2="50" y2="28" stroke-width="1.5"/><path d="M6 28 Q14 38 22 28"/><path d="M42 28 Q50 38 58 28"/><line x1="6" y1="28" x2="22" y2="28"/><line x1="42" y1="28" x2="58" y2="28"/><line x1="22" y1="52" x2="42" y2="52" stroke-width="3"/></svg>';
+
+const reportHeader = (title, lang, subtitle) => {
+  const date = new Date().toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB');
+  return '<div style="display:flex;align-items:center;gap:12px;border-bottom:2px solid #00CED1;padding-bottom:10px;margin-bottom:14px">' +
+    '<div>' + LOGO_SVG + '</div>' +
+    '<div style="flex:1"><div style="font-size:24px;color:#2E6D92;font-weight:700">' + (lang === 'ar' ? 'ميزان' : 'Mizan') + '</div>' +
+    '<div style="font-size:12px;color:#666">' + (lang === 'ar' ? 'سجل الديون والحسابات' : 'Ledger & accounts') + '</div></div>' +
+    '<div style="text-align:end"><div style="font-size:16px;font-weight:600;color:#111">' + title + '</div>' +
+    (subtitle ? '<div style="font-size:13px;color:#2E6D92;font-weight:600">' + subtitle + '</div>' : '') +
+    '<div style="font-size:11px;color:#888">' + date + '</div></div></div>';
+};
+
+const exportXLSX = (rows, headers, filename, sheetName, subtitle) => {
+  const wb = XLSX.utils.book_new();
+  const aoa = [['Mizan'], [sheetName || 'Report']];
+  if (subtitle) aoa.push([subtitle]);
+  aoa.push([new Date().toISOString().slice(0, 10)], [], headers, ...rows);
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  XLSX.utils.book_append_sheet(wb, ws, (sheetName || 'Report').slice(0, 28));
+  XLSX.writeFile(wb, filename + '.xlsx');
+};
+const exportDOC = (title, htmlBody, filename, dir, lang, subtitle) => {
+  const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">' +
+    '<head><meta charset="utf-8"><title>' + title + '</title><style>body{font-family:Calibri,Arial,sans-serif;direction:' + dir + '} table{border-collapse:collapse;width:100%} th,td{border:1px solid #999;padding:6px 8px;text-align:start} th{background:#e7f7f8;color:#2E6D92} h1{color:#2E6D92;margin:0} .credit{color:#0a8060} .debit{color:#c0265a}</style></head>' +
+    '<body>' + reportHeader(title, lang, subtitle) + htmlBody + '</body></html>';
+  downloadFile(html, filename + '.doc', 'application/msword');
+};
+const exportPDF = (title, htmlBody, dir, lang, subtitle) => {
+  const w = window.open('', '_blank');
+  if (!w) throw new Error('popup_blocked');
+  w.document.write('<!doctype html><html dir="' + dir + '" lang="' + (dir === 'rtl' ? 'ar' : 'en') + '"><head><meta charset="utf-8"><title>' + title + '</title>' +
+    '<style>body{font-family:Segoe UI,Tahoma,Arial,sans-serif;padding:24px;color:#111} table{border-collapse:collapse;width:100%;margin-top:8px} th,td{border:1px solid #999;padding:6px 8px;text-align:start;font-size:12px} th{background:#e7f7f8;color:#2E6D92} h1{color:#2E6D92;margin:0 0 4px} .credit{color:#0a8060} .debit{color:#c0265a} @media print{@page{margin:14mm} .no-print{display:none !important}}</style>' +
+    '</head><body>' + reportHeader(title, lang, subtitle) + htmlBody +
+    '<div class="no-print" style="margin-top:24px;text-align:center"><button onclick="window.print()" style="padding:10px 24px;background:#00CED1;color:#0a1419;border:0;border-radius:8px;font-weight:600;cursor:pointer">' + (lang === 'ar' ? 'طباعة / حفظ بصيغة PDF' : 'Print / Save as PDF') + '</button></div></body></html>');
+  w.document.close();
+  setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 500);
+};
+
+// ============== DRIVE ==============
+const driveUpload = async (clientId, blob, filename) => new Promise((resolve, reject) => {
+  if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) { reject(new Error('GIS not loaded')); return; }
+  try {
+    const tc = window.google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: 'https://www.googleapis.com/auth/drive.file',
+      callback: async (resp) => {
+        if (!resp || !resp.access_token) { reject(new Error('Auth failed')); return; }
+        try {
+          const meta = { name: filename, mimeType: 'application/json' };
+          const form = new FormData();
+          form.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
+          form.append('file', blob);
+          const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', { method: 'POST', headers: { Authorization: 'Bearer ' + resp.access_token }, body: form });
+          if (!r.ok) { reject(new Error('Upload failed (' + r.status + ')')); return; }
+          resolve(await r.json());
+        } catch (e) { reject(e); }
+      },
+      error_callback: (err) => reject(new Error(err.type || 'auth_error')),
+    });
+    tc.requestAccessToken({ prompt: '' });
+  } catch (e) { reject(e); }
+});
+
+// ============== ICONS ==============
+const SVG = ({ size = 20, className = '', children }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>{children}</svg>
+);
+const IPlus = (p) => <SVG {...p}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></SVG>;
+const ISearch = (p) => <SVG {...p}><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></SVG>;
+const IX = (p) => <SVG {...p}><path d="M18 6 6 18"/><path d="m6 6 12 12"/></SVG>;
+const IEdit = (p) => <SVG {...p}><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></SVG>;
+const ITrash = (p) => <SVG {...p}><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></SVG>;
+const IArrowLeft = (p) => <SVG {...p}><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></SVG>;
+const IChevronRight = (p) => <SVG {...p}><path d="m9 18 6-6-6-6"/></SVG>;
+const IArrowUp = (p) => <SVG {...p}><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></SVG>;
+const IArrowDown = (p) => <SVG {...p}><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></SVG>;
+const ICalc = (p) => <SVG {...p}><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><path d="M16 14h.01"/><path d="M16 18h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></SVG>;
+const IDownload = (p) => <SVG {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></SVG>;
+const IUpload = (p) => <SVG {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></SVG>;
+const IBars = (p) => <SVG {...p}><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></SVG>;
+const ILang = (p) => <SVG {...p}><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></SVG>;
+const IMenu = (p) => <SVG {...p}><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></SVG>;
+const ICloud = (p) => <SVG {...p}><path d="M17.5 19a4.5 4.5 0 1 0-1.4-8.78A7 7 0 1 0 5 15"/></SVG>;
+const IInfo = (p) => <SVG {...p}><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></SVG>;
+const IRefresh = (p) => <SVG {...p}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></SVG>;
+const ICoins = (p) => <SVG {...p}><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></SVG>;
+const IRepeat = (p) => <SVG {...p}><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></SVG>;
+const ISettings = (p) => <SVG {...p}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></SVG>;
+const IPhone = (p) => <SVG {...p}><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></SVG>;
+const IDb = (p) => <SVG {...p}><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></SVG>;
+const ITag = (p) => <SVG {...p}><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></SVG>;
+const ITimeline = (p) => <SVG {...p}><line x1="22" y1="12" x2="2" y2="12"/><polyline points="5.45 5.11 2 12 5.45 18.89"/><polyline points="18.55 18.89 22 12 18.55 5.11"/></SVG>;
+const IPdf = (p) => <SVG {...p}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></SVG>;
+const IExcel = (p) => <SVG {...p}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="m9 13 6 6"/><path d="m15 13-6 6"/></SVG>;
+const IWord = (p) => <SVG {...p}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13v4l1 1 1-3 1 3 1-1v-4"/></SVG>;
+const IHome = (p) => <SVG {...p}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></SVG>;
+const ILock = (p) => <SVG {...p}><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></SVG>;
+const ISwap = (p) => <SVG {...p}><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></SVG>;
+const IUser = (p) => <SVG {...p}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></SVG>;
+const ILogOut = (p) => <SVG {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></SVG>;
+const IKey = (p) => <SVG {...p}><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></SVG>;
+const IShare = (p) => <SVG {...p}><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></SVG>;
+
+// ============== LOGO ==============
+const MizanLogo = ({ size = 32, className = '' }) => (
+  <svg viewBox="0 0 64 64" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <circle cx="32" cy="10" r="2.5" fill="currentColor" />
+    <line x1="32" y1="12" x2="32" y2="52" />
+    <line x1="14" y1="20" x2="50" y2="20" />
+    <line x1="14" y1="20" x2="14" y2="28" strokeWidth="1.5" />
+    <line x1="50" y1="20" x2="50" y2="28" strokeWidth="1.5" />
+    <path d="M6 28 Q14 38 22 28" /><path d="M42 28 Q50 38 58 28" />
+    <line x1="6" y1="28" x2="22" y2="28" /><line x1="42" y1="28" x2="58" y2="28" />
+    <line x1="22" y1="52" x2="42" y2="52" strokeWidth="3" />
+  </svg>
+);
+
+// ============== BANNERS ==============
+const TopBanner = ({ lang }) => {
+  const t = T[lang];
+  return (
+    <div className="relative overflow-hidden border-b border-accent/30">
+      <div className="absolute inset-0 banner-pattern"></div>
+      <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent to-transparent"></div>
+      <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-gold/40 to-transparent"></div>
+      <div className="relative max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
+        <div className="w-12 h-12 rounded-full bg-accent/15 border border-accent/40 flex items-center justify-center text-accent shimmer shrink-0"><MizanLogo size={28} /></div>
+        <div className="flex-1 min-w-0">
+          <div className="text-xl font-bold text-zinc-100 tracking-tight">{t.appName}</div>
+          <div className="text-[10px] text-accent/80 uppercase tracking-[0.2em]">{t.tagline}</div>
+        </div>
+        <div className="hidden sm:flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-accent shimmer"></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-credit shimmer" style={{animationDelay:'0.5s'}}></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-gold shimmer" style={{animationDelay:'1s'}}></span>
+          <span className="w-1.5 h-1.5 rounded-full bg-debit shimmer" style={{animationDelay:'1.5s'}}></span>
+        </div>
+      </div>
+    </div>
+  );
+};
+const BottomBanner = ({ lang }) => (
+  <div className="relative overflow-hidden border-t border-accent/20 mt-2">
+    <div className="absolute inset-0 banner-pattern-bottom"></div>
+    <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent/60 to-transparent"></div>
+    <div className="relative max-w-3xl mx-auto px-4 py-2.5 flex items-center justify-between text-[11px]">
+      <div className="flex items-center gap-2 text-zinc-500"><MizanLogo size={14} className="text-accent/60" /><span>{T[lang].appName} · v3.0</span></div>
+      <div className="flex items-center gap-1">
+        <span className="w-1 h-1 rounded-full bg-accent"></span><span className="w-1 h-1 rounded-full bg-credit"></span>
+        <span className="w-1 h-1 rounded-full bg-gold"></span><span className="w-1 h-1 rounded-full bg-debit"></span>
+        <span className="w-1 h-1 rounded-full bg-violet"></span>
+      </div>
+    </div>
+  </div>
+);
+
+// ============== UI ==============
+const Btn = ({ children, onClick, variant = 'default', className = '', disabled, title, type = 'button' }) => {
+  const styles = {
+    default: 'bg-ink-2 hover:bg-[#16252e] text-zinc-100 border border-[#1f3340]',
+    primary: 'bg-accent hover:brightness-110 text-ink font-semibold',
+    ghost: 'hover:bg-ink-2 text-zinc-300',
+    danger: 'bg-debit/20 hover:bg-debit/30 text-debit border border-debit/30',
+  };
+  return <button type={type} onClick={onClick} disabled={disabled} title={title}
+    className={'px-3 py-2 rounded-lg text-sm transition disabled:opacity-40 ' + styles[variant] + ' ' + className}>{children}</button>;
+};
+const Input = (props) => <input {...props}
+  className={'w-full bg-ink-2 border border-[#1f3340] rounded-lg px-3 py-2 text-zinc-100 focus:border-accent focus:outline-none ' + (props.className || '')} />;
+const Field = ({ label, hint, children }) => (
+  <label className="block">
+    <span className="text-xs text-zinc-400 mb-1 block">{label}{hint && <span className="text-zinc-600 mr-1"> · {hint}</span>}</span>
+    {children}
+  </label>
+);
+
+const Modal = ({ children, onClose, title }) => {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
+      <div className="bg-ink-2 border border-[#1f3340] rounded-2xl p-5 w-full max-w-md max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+        {title && (
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold text-zinc-100">{title}</h3>
+            <button onClick={onClose} className="text-zinc-400 hover:text-white"><IX size={20} /></button>
+          </div>
+        )}
+        {children}
+      </div>
+    </div>
+  );
+};
+
+const Toast = ({ toast }) => {
+  if (!toast) return null;
+  const styles = {
+    info: 'bg-accent/15 border-accent/40 text-accent',
+    success: 'bg-credit/15 border-credit/40 text-credit',
+    error: 'bg-debit/15 border-debit/40 text-debit',
+  };
+  return (
+    <div className="fixed bottom-24 inset-x-0 z-[60] flex justify-center pointer-events-none px-4">
+      <div className={'toast-anim pointer-events-auto px-4 py-2.5 rounded-lg border backdrop-blur shadow-xl text-sm font-medium ' + (styles[toast.type] || styles.info)}>
+        {toast.msg}
+      </div>
+    </div>
+  );
+};
+
+const ExportButtons = ({ onPDF, onExcel, onWord, lang }) => {
+  const t = T[lang];
+  return (
+    <div className="flex gap-2 flex-wrap">
+      <button onClick={onPDF} className="px-3 py-1.5 rounded-md text-xs bg-debit/20 hover:bg-debit/30 text-debit border border-debit/30 flex items-center gap-1"><IPdf size={14} />{t.exportPDF}</button>
+      <button onClick={onExcel} className="px-3 py-1.5 rounded-md text-xs bg-credit/20 hover:bg-credit/30 text-credit border border-credit/30 flex items-center gap-1"><IExcel size={14} />{t.exportExcel}</button>
+      <button onClick={onWord} className="px-3 py-1.5 rounded-md text-xs bg-accent-deep/30 hover:bg-accent-deep/50 text-accent border border-accent-deep/40 flex items-center gap-1"><IWord size={14} />{t.exportWord}</button>
+    </div>
+  );
+};
+
+// ============== ERROR BOUNDARY ==============
+class ErrorBoundary extends React.Component {
+  constructor(p) { super(p); this.state = { err: null }; }
+  static getDerivedStateFromError(err) { return { err }; }
+  componentDidCatch(err, info) { console.error('Mizan error:', err, info); }
+  render() {
+    if (this.state.err) {
+      const t = T[this.props.lang || 'ar'];
+      return (
+        <div className="min-h-screen flex items-center justify-center p-6 bg-ink text-zinc-100">
+          <div className="max-w-md text-center">
+            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-debit/15 border border-debit/40 flex items-center justify-center text-debit"><IInfo size={32} /></div>
+            <h2 className="text-lg font-semibold mb-2">{t.error}</h2>
+            <p className="text-sm text-zinc-400 mb-4">{t.errorBoundary}</p>
+            <p className="text-xs text-zinc-500 font-mono mb-4 bg-ink-2 p-2 rounded border border-[#1f3340]">{String(this.state.err.message || this.state.err)}</p>
+            <Btn variant="primary" onClick={() => location.reload()}>{t.reload}</Btn>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+// ============== CALCULATOR ==============
+const Calculator = ({ lang, onClose, onUseValue }) => {
+  const t = T[lang];
+  const [display, setDisplay] = useState('0');
+  const [prev, setPrev] = useState(null);
+  const [op, setOp] = useState(null);
+  const [waiting, setWaiting] = useState(false);
+  const inputDigit = (d) => { if (waiting) { setDisplay(String(d)); setWaiting(false); } else setDisplay(display === '0' ? String(d) : display + d); };
+  const inputDot = () => { if (waiting) { setDisplay('0.'); setWaiting(false); return; } if (!display.includes('.')) setDisplay(display + '.'); };
+  const compute = (a, b, o) => { a = parseFloat(a); b = parseFloat(b); if (o === '+') return a + b; if (o === '-') return a - b; if (o === '×') return a * b; if (o === '÷') return b === 0 ? 0 : a / b; return b; };
+  const handleOp = (next) => { const v = parseFloat(display); if (prev == null) setPrev(v); else if (op) { const r = compute(prev, v, op); setDisplay(String(r)); setPrev(r); } setWaiting(true); setOp(next); };
+  const equals = () => { if (op == null || prev == null) return; const r = compute(prev, parseFloat(display), op); setDisplay(String(r)); setPrev(null); setOp(null); setWaiting(true); };
+  const clear = () => { setDisplay('0'); setPrev(null); setOp(null); setWaiting(false); };
+  const num = 'bg-ink-2 hover:bg-[#16252e] text-zinc-100 border border-[#1f3340]';
+  const fn = 'bg-accent-deep/30 hover:bg-accent-deep/50 text-accent border border-accent-deep/40';
+  const acc = 'bg-accent hover:brightness-110 text-ink';
+  const Key = ({ k, onClick, cls }) => <button onClick={onClick} className={'h-12 rounded-lg text-base font-medium ' + cls}>{k}</button>;
+  return (
+    <Modal onClose={onClose} title={t.calculator}>
+      <div className="bg-ink rounded-xl px-4 py-5 mb-3 text-right border border-[#1f3340]" dir="ltr">
+        <div className="text-3xl font-light text-zinc-100 truncate">{display}</div>
+      </div>
+      <div className="grid grid-cols-4 gap-2" dir="ltr">
+        <Key k="C" onClick={clear} cls={fn} /><Key k="±" onClick={() => setDisplay(String(parseFloat(display) * -1))} cls={fn} /><Key k="%" onClick={() => setDisplay(String(parseFloat(display) / 100))} cls={fn} /><Key k="÷" onClick={() => handleOp('÷')} cls={acc} />
+        <Key k="7" onClick={() => inputDigit(7)} cls={num} /><Key k="8" onClick={() => inputDigit(8)} cls={num} /><Key k="9" onClick={() => inputDigit(9)} cls={num} /><Key k="×" onClick={() => handleOp('×')} cls={acc} />
+        <Key k="4" onClick={() => inputDigit(4)} cls={num} /><Key k="5" onClick={() => inputDigit(5)} cls={num} /><Key k="6" onClick={() => inputDigit(6)} cls={num} /><Key k="−" onClick={() => handleOp('-')} cls={acc} />
+        <Key k="1" onClick={() => inputDigit(1)} cls={num} /><Key k="2" onClick={() => inputDigit(2)} cls={num} /><Key k="3" onClick={() => inputDigit(3)} cls={num} /><Key k="+" onClick={() => handleOp('+')} cls={acc} />
+        <button onClick={() => inputDigit(0)} className={'h-12 rounded-lg col-span-2 ' + num}>0</button>
+        <Key k="." onClick={inputDot} cls={num} /><Key k="=" onClick={equals} cls={acc} />
+      </div>
+      {onUseValue && <button onClick={() => { onUseValue(parseFloat(display) || 0); onClose(); }} className="w-full mt-3 py-2 rounded-lg bg-credit hover:brightness-110 text-ink text-sm font-semibold">{t.useValue}</button>}
+    </Modal>
+  );
+};
+
+// ============== TX MODAL ==============
+const TxModal = ({ lang, customer, defaultCurrency, prices, knownCategories, editing, onSave, onClose }) => {
+  const t = T[lang];
+  const [amount, setAmount] = useState(editing ? String(editing.amount) : '');
+  const [currency, setCurrency] = useState(editing ? editing.currency : defaultCurrency);
+  const [type, setType] = useState(editing ? editing.type : 'forHim');
+  const [details, setDetails] = useState(editing ? editing.details : '');
+  const [category, setCategory] = useState(editing ? (editing.category || '') : '');
+  const [date, setDate] = useState(editing ? editing.date.slice(0, 10) : new Date().toISOString().slice(0, 10));
+  const [showCalc, setShowCalc] = useState(false);
+
+  let sypHint = null;
+  const a = parseFloat(amount);
+  if (a && prices.rates && prices.rates[currency] && prices.rates.SYP && currency !== 'SYP') {
+    const usd = a / prices.rates[currency];
+    sypHint = '≈ ' + fmt(usd * prices.rates.SYP) + ' ' + cName('SYP', lang) + ' (' + fmt(usd) + ' USD)';
+  }
+
+  const submit = () => {
+    const x = parseFloat(amount);
+    if (!x || x <= 0) return;
+    onSave({ id: editing ? editing.id : uid(), amount: x, currency, type, details: details.trim(), category: category.trim(), date: new Date(date).toISOString() });
+  };
+
+  return (
+    <Modal onClose={onClose} title={editing ? t.edit : t.addAmount}>
+      <div className="text-sm text-zinc-400 mb-4">{customer.name}</div>
+      <div className="grid grid-cols-2 gap-2 mb-3">
+        <button onClick={() => setType('forHim')} className={'py-3 rounded-lg text-sm font-semibold border ' + (type === 'forHim' ? 'bg-credit/20 border-credit text-credit' : 'bg-ink-2 border-[#1f3340] text-zinc-400')}>
+          <span className="inline-block align-middle mr-1"><IArrowUp size={14} /></span>{t.forHim}
+        </button>
+        <button onClick={() => setType('onHim')} className={'py-3 rounded-lg text-sm font-semibold border ' + (type === 'onHim' ? 'bg-debit/20 border-debit text-debit' : 'bg-ink-2 border-[#1f3340] text-zinc-400')}>
+          <span className="inline-block align-middle mr-1"><IArrowDown size={14} /></span>{t.onHim}
+        </button>
+      </div>
+      <div className="space-y-3">
+        <div className="flex gap-2">
+          <div className="flex-1">
+            <Field label={t.amount}>
+              <div className="flex">
+                <Input type="number" step="any" value={amount} onChange={e => setAmount(e.target.value)} placeholder="0" autoFocus className="rounded-l-none rounded-r-lg" />
+                <button onClick={() => setShowCalc(true)} className="px-3 bg-ink-2 border border-r-0 border-[#1f3340] rounded-l-lg hover:bg-[#16252e] text-accent"><ICalc size={16} /></button>
+              </div>
+            </Field>
+          </div>
+          <div className="w-40 shrink-0">
+            <Field label={t.currency}>
+              <select value={currency} onChange={e => setCurrency(e.target.value)} className="w-full bg-ink-2 border border-[#1f3340] rounded-lg px-2 py-2 text-zinc-100 focus:border-accent focus:outline-none text-sm">
+                {CURRENCIES.map(c => <option key={c} value={c}>{c} — {cName(c, lang)}</option>)}
+              </select>
+            </Field>
+          </div>
+        </div>
+        {sypHint && <div className="text-xs text-zinc-400 bg-accent-deep/15 border border-accent-deep/30 rounded-lg px-3 py-2">{sypHint}</div>}
+        <Field label={t.details}><Input value={details} onChange={e => setDetails(e.target.value)} placeholder={t.details} /></Field>
+        <Field label={t.category}>
+          <input list="known-categories" value={category} onChange={e => setCategory(e.target.value)} placeholder={t.categoryHint}
+            className="w-full bg-ink-2 border border-[#1f3340] rounded-lg px-3 py-2 text-zinc-100 focus:border-accent focus:outline-none" />
+          <datalist id="known-categories">{knownCategories.map(c => <option key={c} value={c} />)}</datalist>
+        </Field>
+        <Field label={t.date}><Input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field>
+      </div>
+      <div className="flex gap-2 mt-5">
+        <Btn variant="ghost" onClick={onClose} className="flex-1">{t.cancel}</Btn>
+        <Btn variant="primary" onClick={submit} className="flex-1" disabled={!amount || parseFloat(amount) <= 0}>{t.save}</Btn>
+      </div>
+      {showCalc && <Calculator lang={lang} onClose={() => setShowCalc(false)} onUseValue={v => setAmount(String(v))} />}
+    </Modal>
+  );
+};
+
+// ============== PER-CUSTOMER EXPORT ==============
+const exportCustomerReport = (customer, kind, lang) => {
+  const t = T[lang];
+  const dir = lang === 'ar' ? 'rtl' : 'ltr';
+  const today = new Date().toISOString().slice(0, 10);
+  const subtitle = customer.name;
+
+  // Sort oldest-first to compute running balance, then reverse for display
+  const oldestFirst = [...customer.transactions].sort((a, b) => new Date(a.date) - new Date(b.date));
+  const running = {}; const balMap = {};
+  for (const tx of oldestFirst) {
+    running[tx.currency] = (running[tx.currency] || 0) + (tx.type === 'forHim' ? tx.amount : -tx.amount);
+    balMap[tx.id] = running[tx.currency];
+  }
+  const txs = [...customer.transactions].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  const balances = {};
+  for (const tx of customer.transactions) balances[tx.currency] = (balances[tx.currency] || 0) + (tx.type === 'forHim' ? tx.amount : -tx.amount);
+
+  const headers = [t.date, t.type, t.amount, t.currency, t.category, t.details, t.balance];
+  const rows = txs.map(tx => [
+    fmtDate(tx.date),
+    tx.type === 'forHim' ? t.forHim : t.onHim,
+    tx.amount, tx.currency, tx.category || '', tx.details || '', balMap[tx.id]
+  ]);
+
+  if (kind === 'excel') return exportXLSX(rows, headers, customer.name + '-' + today, customer.name.slice(0, 28), subtitle);
+
+  // Build balance summary HTML
+  const bals = Object.keys(balances).map(cur => {
+    const b = balances[cur];
+    if (b === 0) return null;
+    const cls = b > 0 ? 'credit' : 'debit';
+    const label = b > 0 ? t.totalForHim : t.totalOnHim;
+    return '<span class="' + cls + '">' + label + ': ' + fmt(Math.abs(b)) + ' ' + cur + '</span>';
+  }).filter(Boolean);
+  const balHtml = '<div style="margin-bottom:14px"><strong>' + t.balance + ':</strong> ' + (bals.length ? bals.join(' &nbsp;·&nbsp; ') : '0') + '</div>';
+
+  const tbl = balHtml + '<table><thead><tr>' + headers.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(r => '<tr><td>' + r[0] + '</td><td class="' + (r[1] === t.forHim ? 'credit' : 'debit') + '">' + r[1] + '</td><td>' + fmt(r[2]) + '</td><td>' + r[3] + '</td><td>' + r[4] + '</td><td>' + r[5] + '</td><td>' + fmt(r[6]) + '</td></tr>').join('') +
+    '</tbody></table>';
+
+  if (kind === 'pdf') return exportPDF(t.detailedReport, tbl, dir, lang, subtitle);
+  if (kind === 'word') return exportDOC(t.detailedReport, tbl, customer.name + '-' + today, dir, lang, subtitle);
+};
+
+const ExportAccountModal = ({ customer, lang, onClose, notify }) => {
+  const t = T[lang];
+  const doExport = (kind) => {
+    try { exportCustomerReport(customer, kind, lang); notify('✓ ' + kind.toUpperCase(), 'success'); onClose(); }
+    catch (e) { notify(String(e.message || e), 'error'); }
+  };
+  return (
+    <Modal onClose={onClose} title={t.exportFor + ' ' + customer.name}>
+      <p className="text-xs text-zinc-400 mb-4">{t.detailedReport}</p>
+      <div className="grid grid-cols-3 gap-2">
+        <button onClick={() => doExport('pdf')} className="p-4 rounded-lg bg-debit/15 hover:bg-debit/25 border border-debit/30 text-debit flex flex-col items-center gap-1">
+          <IPdf size={28} /><span className="text-sm font-semibold">{t.exportPDF}</span>
+        </button>
+        <button onClick={() => doExport('excel')} className="p-4 rounded-lg bg-credit/15 hover:bg-credit/25 border border-credit/30 text-credit flex flex-col items-center gap-1">
+          <IExcel size={28} /><span className="text-sm font-semibold">{t.exportExcel}</span>
+        </button>
+        <button onClick={() => doExport('word')} className="p-4 rounded-lg bg-accent-deep/20 hover:bg-accent-deep/35 border border-accent-deep/40 text-accent flex flex-col items-center gap-1">
+          <IWord size={28} /><span className="text-sm font-semibold">{t.exportWord}</span>
+        </button>
+      </div>
+    </Modal>
+  );
+};
+
+// ============== CUSTOMER VIEW (with header export buttons) ==============
+const CustomerView = ({ customer, lang, defaultCurrency, prices, knownCategories, onBack, onUpdate, notify }) => {
+  const t = T[lang];
+  const [showAdd, setShowAdd] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [menu, setMenu] = useState(null);
+
+  const balances = useMemo(() => {
+    const b = {};
+    for (const tx of customer.transactions) b[tx.currency] = (b[tx.currency] || 0) + (tx.type === 'forHim' ? tx.amount : -tx.amount);
+    return b;
+  }, [customer]);
+
+  const txsWithRunning = useMemo(() => {
+    const oldest = [...customer.transactions].sort((a, b) => new Date(a.date) - new Date(b.date));
+    const running = {}; const map = {};
+    for (const tx of oldest) {
+      running[tx.currency] = (running[tx.currency] || 0) + (tx.type === 'forHim' ? tx.amount : -tx.amount);
+      map[tx.id] = running[tx.currency];
+    }
+    return [...customer.transactions].sort((a, b) => new Date(b.date) - new Date(a.date)).map(tx => ({ ...tx, runningBalance: map[tx.id] }));
+  }, [customer.transactions]);
+
+  const saveTx = (tx) => {
+    const newTxs = editing ? customer.transactions.map(x => x.id === tx.id ? tx : x) : [tx, ...customer.transactions];
+    onUpdate({ ...customer, transactions: newTxs });
+    setShowAdd(false); setEditing(null);
+  };
+  const deleteTx = (id) => {
+    if (!window.confirm(t.confirmDelete)) return;
+    onUpdate({ ...customer, transactions: customer.transactions.filter(x => x.id !== id) });
+    setMenu(null);
+  };
+  const closeAccount = () => {
+    if (!window.confirm(t.confirmCloseAccount)) return;
+    const newTxs = [];
+    for (const cur of Object.keys(balances)) {
+      const bal = balances[cur];
+      if (bal === 0) continue;
+      newTxs.push({ id: uid(), amount: Math.abs(bal), currency: cur, type: bal > 0 ? 'forHim' : 'onHim', details: t.closing, category: '', date: new Date().toISOString() });
+    }
+    onUpdate({ ...customer, transactions: newTxs });
+  };
+
+  const doExport = (kind) => {
+    try { exportCustomerReport(customer, kind, lang); notify('✓ ' + kind.toUpperCase(), 'success'); }
+    catch (e) { notify(String(e.message || e), 'error'); }
+  };
+
+  return (
+    <Fragment>
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-[#1f3340] flex-wrap">
+        <button onClick={onBack} className="p-2 rounded-full hover:bg-ink-2 text-zinc-300">{lang === 'ar' ? <IChevronRight size={20} /> : <IArrowLeft size={20} />}</button>
+        <h2 className="text-lg font-semibold text-zinc-100 flex-1 truncate min-w-0">{customer.name}</h2>
+        <ExportButtons onPDF={() => doExport('pdf')} onExcel={() => doExport('excel')} onWord={() => doExport('word')} lang={lang} />
+        <button onClick={closeAccount} className="p-2 rounded-md hover:bg-ink-2 text-zinc-400" title={t.closeAccount}><IRepeat size={18} /></button>
+      </div>
+
+      <div className="px-4 py-3 border-b border-[#1f3340] bg-ink-2/50">
+        {Object.keys(balances).length === 0 ? <div className="text-sm text-zinc-500">{t.balance}: 0</div> : (
+          <div className="flex flex-wrap gap-2">
+            {Object.keys(balances).map(cur => {
+              const bal = balances[cur];
+              const cls = bal > 0 ? 'bg-credit/15 text-credit border-credit/30' : bal < 0 ? 'bg-debit/15 text-debit border-debit/30' : 'bg-ink-2 text-zinc-400 border-[#1f3340]';
+              return <div key={cur} className={'px-3 py-1.5 rounded-md text-sm font-medium border ' + cls}>{bal > 0 ? t.totalForHim + ': ' : bal < 0 ? t.totalOnHim + ': ' : ''}{fmt(Math.abs(bal))} {cur}</div>;
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-12 gap-2 px-4 py-2 text-xs uppercase tracking-wider text-zinc-500 border-b border-[#1f3340]">
+        <div className="col-span-3">{t.date}</div><div className="col-span-3 text-right">{t.amount}</div>
+        <div className="col-span-3">{t.details}</div><div className="col-span-3 text-right">{t.balance}</div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto pb-32">
+        {txsWithRunning.length === 0 ? <div className="p-8 text-center text-zinc-500 text-sm">{t.noTransactions}</div> : txsWithRunning.map(tx => {
+          const amtCls = tx.type === 'forHim' ? 'text-credit' : 'text-debit';
+          const balCls = tx.runningBalance > 0 ? 'text-credit' : tx.runningBalance < 0 ? 'text-debit' : 'text-zinc-500';
+          return (
+            <div key={tx.id} className="relative">
+              <button onClick={() => setMenu(menu === tx.id ? null : tx.id)} className="w-full text-left grid grid-cols-12 gap-2 px-4 py-3 hover:bg-ink-2/40 border-b border-[#1f3340]/50">
+                <div className="col-span-3 text-xs text-zinc-400">{fmtDate(tx.date)}</div>
+                <div className={'col-span-3 text-right text-sm font-semibold ' + amtCls}>{tx.type === 'forHim' ? '+' : '−'}{fmt(tx.amount)}<div className="text-xs text-zinc-500 font-normal">{tx.currency}</div></div>
+                <div className="col-span-3 text-sm text-zinc-300 truncate">{tx.details || '—'}{tx.category && <div className="text-xs text-accent/70">#{tx.category}</div>}</div>
+                <div className={'col-span-3 text-right text-sm ' + balCls}>{fmt(tx.runningBalance)}</div>
+              </button>
+              {menu === tx.id && (
+                <div className="absolute z-10 right-4 top-12 bg-ink-2 border border-[#1f3340] rounded-lg shadow-xl flex">
+                  <button onClick={() => { setEditing(tx); setShowAdd(true); setMenu(null); }} className="px-4 py-2 hover:bg-[#16252e] text-zinc-200 text-sm flex items-center gap-2"><IEdit size={14} />{t.edit}</button>
+                  <button onClick={() => deleteTx(tx.id)} className="px-4 py-2 hover:bg-debit/20 text-debit text-sm flex items-center gap-2 border-l border-[#1f3340]"><ITrash size={14} />{t.delete}</button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <button onClick={() => { setEditing(null); setShowAdd(true); }}
+        className={'fixed bottom-8 ' + (lang === 'ar' ? 'left-6' : 'right-6') + ' w-20 h-20 rounded-full bg-accent hover:brightness-110 text-ink shadow-2xl shadow-accent/40 flex items-center justify-center z-30 ring-4 ring-accent/20'}>
+        <IPlus size={36} />
+      </button>
+
+      {showAdd && <TxModal lang={lang} customer={customer} defaultCurrency={defaultCurrency} prices={prices} knownCategories={knownCategories} editing={editing} onSave={saveTx} onClose={() => { setShowAdd(false); setEditing(null); }} />}
+    </Fragment>
+  );
+};
+
+// ============== REPORTS ==============
+const Reports = ({ data, lang, defaultTab, onClose, notify }) => {
+  const t = T[lang];
+  const [tab, setTab] = useState(defaultTab || 'totals');
+
+  const allTxs = useMemo(() => {
+    const out = [];
+    for (const c of data.customers) for (const tx of c.transactions) out.push({ ...tx, customerName: c.name });
+    return out;
+  }, [data]);
+
+  const perCustomer = data.customers.map(c => {
+    const b = {};
+    for (const tx of c.transactions) b[tx.currency] = (b[tx.currency] || 0) + (tx.type === 'forHim' ? tx.amount : -tx.amount);
+    return { name: c.name, balances: b, txCount: c.transactions.length, id: c.id };
+  });
+  const grand = {};
+  for (const c of perCustomer) for (const cur of Object.keys(c.balances)) {
+    const bal = c.balances[cur];
+    if (!grand[cur]) grand[cur] = { forHim: 0, onHim: 0 };
+    if (bal > 0) grand[cur].forHim += bal; else grand[cur].onHim += -bal;
+  }
+
+  const catTotals = useMemo(() => {
+    const map = {};
+    for (const tx of allTxs) {
+      const cat = tx.category || t.uncategorized;
+      if (!map[cat]) map[cat] = {};
+      if (!map[cat][tx.currency]) map[cat][tx.currency] = { forHim: 0, onHim: 0, count: 0 };
+      map[cat][tx.currency].count++;
+      if (tx.type === 'forHim') map[cat][tx.currency].forHim += tx.amount;
+      else map[cat][tx.currency].onHim += tx.amount;
+    }
+    return map;
+  }, [allTxs, t.uncategorized]);
+
+  const movementSorted = useMemo(() => [...allTxs].sort((a, b) => new Date(b.date) - new Date(a.date)), [allTxs]);
+  const dir = lang === 'ar' ? 'rtl' : 'ltr';
+  const today = new Date().toISOString().slice(0, 10);
+  const wrap = (fn) => { try { fn(); } catch (e) { notify(String(e.message || e), 'error'); } };
+
+  const exportTotals = (kind) => wrap(() => {
+    const headers = [t.customer, t.totalForHim, t.totalOnHim, t.balance, t.currency];
+    const rows = [];
+    perCustomer.forEach(c => Object.keys(c.balances).forEach(cur => {
+      const bal = c.balances[cur];
+      rows.push([c.name, bal > 0 ? bal : 0, bal < 0 ? -bal : 0, bal, cur]);
+    }));
+    if (kind === 'excel') return exportXLSX(rows, headers, t.rTotals + '-' + today, 'Totals');
+    const tbl = '<table><thead><tr>' + headers.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.map(r => '<tr><td>' + r[0] + '</td><td class="credit">' + fmt(r[1]) + '</td><td class="debit">' + fmt(r[2]) + '</td><td>' + fmt(r[3]) + '</td><td>' + r[4] + '</td></tr>').join('') + '</tbody></table>';
+    if (kind === 'pdf') exportPDF(t.rTotals, tbl, dir, lang);
+    if (kind === 'word') exportDOC(t.rTotals, tbl, t.rTotals + '-' + today, dir, lang);
+  });
+  const exportDetails = (kind) => wrap(() => {
+    const headers = [t.date, t.customer, t.type, t.amount, t.currency, t.category, t.details];
+    const rows = movementSorted.map(tx => [fmtDate(tx.date), tx.customerName, tx.type === 'forHim' ? t.forHim : t.onHim, tx.amount, tx.currency, tx.category || '', tx.details || '']);
+    if (kind === 'excel') return exportXLSX(rows, headers, t.rDetails + '-' + today, 'Details');
+    const tbl = '<table><thead><tr>' + headers.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td class="' + (r[2] === t.forHim ? 'credit' : 'debit') + '">' + r[2] + '</td><td>' + fmt(r[3]) + '</td><td>' + r[4] + '</td><td>' + r[5] + '</td><td>' + r[6] + '</td></tr>').join('') + '</tbody></table>';
+    if (kind === 'pdf') exportPDF(t.rDetails, tbl, dir, lang);
+    if (kind === 'word') exportDOC(t.rDetails, tbl, t.rDetails + '-' + today, dir, lang);
+  });
+  const exportCategories = (kind) => wrap(() => {
+    const headers = [t.category, t.currency, t.totalForHim, t.totalOnHim, t.balance, t.transactions];
+    const rows = [];
+    Object.keys(catTotals).forEach(cat => Object.keys(catTotals[cat]).forEach(cur => {
+      const e = catTotals[cat][cur];
+      rows.push([cat, cur, e.forHim, e.onHim, e.forHim - e.onHim, e.count]);
+    }));
+    if (kind === 'excel') return exportXLSX(rows, headers, t.rCategories + '-' + today, 'Categories');
+    const tbl = '<table><thead><tr>' + headers.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td class="credit">' + fmt(r[2]) + '</td><td class="debit">' + fmt(r[3]) + '</td><td>' + fmt(r[4]) + '</td><td>' + r[5] + '</td></tr>').join('') + '</tbody></table>';
+    if (kind === 'pdf') exportPDF(t.rCategories, tbl, dir, lang);
+    if (kind === 'word') exportDOC(t.rCategories, tbl, t.rCategories + '-' + today, dir, lang);
+  });
+
+  const tabs = [
+    { id: 'totals', label: t.rTotals, exporter: exportTotals },
+    { id: 'details', label: t.rDetails, exporter: exportDetails },
+    { id: 'categories', label: t.rCategories, exporter: exportCategories },
+    { id: 'movement', label: t.rMovement, exporter: exportDetails },
+  ];
+  const activeTab = tabs.find(x => x.id === tab);
+
+  return (
+    <Fragment>
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-[#1f3340]">
+        <button onClick={onClose} className="p-2 rounded-full hover:bg-ink-2 text-zinc-300">{lang === 'ar' ? <IChevronRight size={20} /> : <IArrowLeft size={20} />}</button>
+        <MizanLogo size={22} className="text-accent shrink-0" />
+        <h2 className="text-lg font-semibold text-zinc-100 flex-1">{t.reports}</h2>
+        <ExportButtons onPDF={() => activeTab.exporter('pdf')} onExcel={() => activeTab.exporter('excel')} onWord={() => activeTab.exporter('word')} lang={lang} />
+      </div>
+      <div className="flex border-b border-[#1f3340] overflow-x-auto">
+        {tabs.map(x => (
+          <button key={x.id} onClick={() => setTab(x.id)} className={'flex-1 min-w-max px-3 py-3 text-xs whitespace-nowrap ' + (tab === x.id ? 'text-accent border-b-2 border-accent' : 'text-zinc-400')}>{x.label}</button>
+        ))}
+      </div>
+      <div className="flex-1 overflow-y-auto p-4">
+        <div className="bg-ink-2/60 border border-[#1f3340] rounded-xl p-4 mb-4">
+          <div className="text-xs uppercase tracking-wider text-zinc-500 mb-2">{t.grandTotal}</div>
+          {Object.keys(grand).length === 0 ? <div className="text-zinc-500 text-sm">—</div> : Object.keys(grand).map(cur => (
+            <div key={cur} className="flex items-center justify-between text-sm py-1 flex-wrap gap-2">
+              <span className="text-zinc-400">{cur} — {cName(cur, lang)}</span>
+              <div className="flex gap-3">
+                <span className="text-credit">{t.totalForHim}: {fmt(grand[cur].forHim)}</span>
+                <span className="text-debit">{t.totalOnHim}: {fmt(grand[cur].onHim)}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+        {tab === 'totals' && (
+          <div className="space-y-2">
+            {perCustomer.length === 0 ? <div className="text-center text-zinc-500 text-sm py-8">—</div> : perCustomer.map(c => (
+              <div key={c.id} className="bg-ink-2/40 border border-[#1f3340] rounded-lg p-3">
+                <div className="flex items-center justify-between mb-1"><div className="font-medium text-zinc-100">{c.name}</div><div className="text-xs text-zinc-500">{c.txCount} {t.transactions}</div></div>
+                <div className="flex flex-wrap gap-2">
+                  {Object.keys(c.balances).map(cur => {
+                    const bal = c.balances[cur];
+                    const cls = bal > 0 ? 'bg-credit/15 text-credit border-credit/30' : bal < 0 ? 'bg-debit/15 text-debit border-debit/30' : 'bg-ink text-zinc-500 border-[#1f3340]';
+                    return <span key={cur} className={'text-xs px-2 py-0.5 rounded border ' + cls}>{fmt(bal)} {cur}</span>;
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {tab === 'details' && (
+          <div className="space-y-3">
+            {data.customers.length === 0 ? <div className="text-center text-zinc-500 text-sm py-8">—</div> : data.customers.map(c => (
+              <div key={c.id} className="bg-ink-2/40 border border-[#1f3340] rounded-lg overflow-hidden">
+                <div className="bg-ink-2 px-3 py-2 font-medium text-zinc-100 text-sm">{c.name}</div>
+                {c.transactions.length === 0 ? <div className="p-3 text-xs text-zinc-500">—</div> : (
+                  <div className="divide-y divide-[#1f3340]">
+                    {c.transactions.map(tx => (
+                      <div key={tx.id} className="px-3 py-2 grid grid-cols-12 gap-2 text-xs">
+                        <div className="col-span-3 text-zinc-500">{fmtDate(tx.date)}</div>
+                        <div className="col-span-5 text-zinc-300"><div className="truncate">{tx.details || '—'}</div>{tx.category && <div className="text-accent/60">#{tx.category}</div>}</div>
+                        <div className={'col-span-4 text-right ' + (tx.type === 'forHim' ? 'text-credit' : 'text-debit')}>{tx.type === 'forHim' ? '+' : '−'}{fmt(tx.amount)} {tx.currency}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {tab === 'categories' && (
+          <div className="space-y-2">
+            {Object.keys(catTotals).length === 0 ? <div className="text-center text-zinc-500 text-sm py-8">—</div> : Object.keys(catTotals).map(cat => (
+              <div key={cat} className="bg-ink-2/40 border border-[#1f3340] rounded-lg p-3">
+                <div className="font-medium text-zinc-100 mb-2 flex items-center gap-2"><ITag size={14} className="text-accent" />{cat}</div>
+                <div className="space-y-1">
+                  {Object.keys(catTotals[cat]).map(cur => {
+                    const e = catTotals[cat][cur];
+                    return (
+                      <div key={cur} className="flex items-center justify-between text-xs flex-wrap gap-1">
+                        <span className="text-zinc-400">{cur} ({e.count})</span>
+                        <div className="flex gap-2"><span className="text-credit">+{fmt(e.forHim)}</span><span className="text-debit">−{fmt(e.onHim)}</span><span className={(e.forHim - e.onHim) >= 0 ? 'text-credit' : 'text-debit'}>= {fmt(e.forHim - e.onHim)}</span></div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {tab === 'movement' && (
+          <div className="space-y-1">
+            {movementSorted.length === 0 ? <div className="text-center text-zinc-500 text-sm py-8">—</div> : movementSorted.map(tx => (
+              <div key={tx.id} className="bg-ink-2/40 border border-[#1f3340] rounded-lg px-3 py-2 grid grid-cols-12 gap-2 text-xs">
+                <div className="col-span-3 text-zinc-500">{fmtDate(tx.date)}</div>
+                <div className="col-span-3 font-medium text-zinc-100 truncate">{tx.customerName}</div>
+                <div className="col-span-3 text-zinc-300 truncate">{tx.details || '—'}{tx.category && <span className="text-accent/60"> · #{tx.category}</span>}</div>
+                <div className={'col-span-3 text-right font-semibold ' + (tx.type === 'forHim' ? 'text-credit' : 'text-debit')}>{tx.type === 'forHim' ? '+' : '−'}{fmt(tx.amount)} {tx.currency}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Fragment>
+  );
+};
+
+// ============== SETTINGS ==============
+const SettingsView = ({ data, lang, currentUser, onClose, onUpdate, onChangePassword, notify }) => {
+  const t = T[lang];
+  const [profile, setProfile] = useState(data.settings.profile);
+  const [defCur, setDefCur] = useState(data.settings.defaultCurrency);
+  const [showChangePw, setShowChangePw] = useState(false);
+  const onPhoneChange = (v) => setProfile({ ...profile, phone: v.replace(/[^\d+\-\s()]/g, '') });
+  const save = () => { onUpdate({ ...data, settings: { ...data.settings, profile, defaultCurrency: defCur } }); notify('✓', 'success'); onClose(); };
+  return (
+    <Fragment>
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-[#1f3340]">
+        <button onClick={onClose} className="p-2 rounded-full hover:bg-ink-2 text-zinc-300">{lang === 'ar' ? <IChevronRight size={20} /> : <IArrowLeft size={20} />}</button>
+        <h2 className="text-lg font-semibold text-zinc-100">{t.settings}</h2>
+      </div>
+      <div className="flex-1 overflow-y-auto p-4 space-y-5">
+        <div className="bg-ink-2/40 border border-accent/30 rounded-xl p-3 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-accent/15 border border-accent/40 flex items-center justify-center text-accent"><IUser size={18} /></div>
+          <div className="flex-1"><div className="text-sm font-semibold text-zinc-100">{currentUser.username}</div></div>
+          <Btn onClick={() => setShowChangePw(true)} title={t.changePassword}><IKey size={14} /></Btn>
+        </div>
+        <section>
+          <h3 className="text-xs uppercase tracking-wider text-zinc-500 mb-2">{t.profile}</h3>
+          <div className="space-y-3 bg-ink-2/40 border border-[#1f3340] rounded-xl p-4">
+            <Field label={t.name}><Input value={profile.name} onChange={e => setProfile({ ...profile, name: e.target.value })} /></Field>
+            <Field label={t.phone} hint={t.digitsOnly}>
+              <Input type="tel" inputMode="numeric" pattern="[0-9+\-\s()]*" value={profile.phone} onChange={e => onPhoneChange(e.target.value)} placeholder="+1 555 123 4567" />
+            </Field>
+            <Field label={t.notes}><Input value={profile.notes} onChange={e => setProfile({ ...profile, notes: e.target.value })} /></Field>
+          </div>
+        </section>
+        <section>
+          <h3 className="text-xs uppercase tracking-wider text-zinc-500 mb-2">{t.defaultCurrency}</h3>
+          <div className="bg-ink-2/40 border border-[#1f3340] rounded-xl p-4">
+            <select value={defCur} onChange={e => setDefCur(e.target.value)} className="w-full bg-ink-2 border border-[#1f3340] rounded-lg px-3 py-2 text-zinc-100 focus:border-accent focus:outline-none">
+              {CURRENCIES.map(c => <option key={c} value={c}>{c} — {cName(c, lang)}</option>)}
+            </select>
+          </div>
+        </section>
+        <Btn variant="primary" onClick={save} className="w-full">{t.save}</Btn>
+      </div>
+      {showChangePw && <ChangePasswordModal lang={lang} onClose={() => setShowChangePw(false)} onSubmit={onChangePassword} notify={notify} />}
+    </Fragment>
+  );
+};
+
+// ============== CONVERTER ==============
+const Converter = ({ lang, prices, onClose }) => {
+  const t = T[lang];
+  const [amount, setAmount] = useState('1');
+  const [from, setFrom] = useState('USD');
+  const [to, setTo] = useState('SYP');
+  let result = null, rateInfo = null;
+  const a = parseFloat(amount);
+  if (a && prices.rates && prices.rates[from] && prices.rates[to]) {
+    const usd = a / prices.rates[from];
+    result = usd * prices.rates[to];
+    rateInfo = '1 ' + from + ' = ' + fmt(prices.rates[to] / prices.rates[from]) + ' ' + to;
+  }
+  const flip = () => { const f = from; setFrom(to); setTo(f); };
+  return (
+    <Modal onClose={onClose} title={t.converter}>
+      <div className="space-y-3">
+        <Field label={t.amount}><Input type="number" step="any" value={amount} onChange={e => setAmount(e.target.value)} /></Field>
+        <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-end">
+          <Field label={t.from}>
+            <select value={from} onChange={e => setFrom(e.target.value)} className="w-full bg-ink-2 border border-[#1f3340] rounded-lg px-2 py-2 text-zinc-100 focus:border-accent focus:outline-none text-sm">
+              {CURRENCIES.map(c => <option key={c} value={c}>{c} — {cName(c, lang)}</option>)}
+            </select>
+          </Field>
+          <button onClick={flip} title={t.flip} className="w-10 h-10 rounded-full bg-accent/15 hover:bg-accent/25 border border-accent/40 text-accent flex items-center justify-center transition-transform hover:rotate-180 duration-300 mb-0.5"><ISwap size={18} /></button>
+          <Field label={t.to}>
+            <select value={to} onChange={e => setTo(e.target.value)} className="w-full bg-ink-2 border border-[#1f3340] rounded-lg px-2 py-2 text-zinc-100 focus:border-accent focus:outline-none text-sm">
+              {CURRENCIES.map(c => <option key={c} value={c}>{c} — {cName(c, lang)}</option>)}
+            </select>
+          </Field>
+        </div>
+        <div className="bg-accent-deep/15 border border-accent-deep/30 rounded-lg p-4 text-center">
+          <div className="text-3xl font-light text-accent">{result !== null ? fmt(result) : '—'}</div>
+          <div className="text-xs text-zinc-400 mt-1">{cName(to, lang)}</div>
+          {rateInfo && <div className="text-xs text-zinc-500 mt-2">{rateInfo}</div>}
+        </div>
+      </div>
+    </Modal>
+  );
+};
+
+// ============== BACKUP / DRIVE ==============
+const SaveBackupModal = ({ lang, onSave, onClose, notify }) => {
+  const t = T[lang];
+  const [encrypt, setEncrypt] = useState(false);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (encrypt && !password) { notify(t.passwordRequired, 'error'); return; }
+    setBusy(true);
+    try { await onSave(encrypt ? password : null); notify('✓', 'success'); onClose(); }
+    catch (e) { notify(String(e.message || e), 'error'); setBusy(false); }
+  };
+  return (
+    <Modal onClose={onClose} title={t.saveBackupTitle}>
+      <p className="text-xs text-zinc-400 mb-4">{t.backupNote}</p>
+      <div className="space-y-2 mb-3">
+        <label className="flex items-start gap-2 p-3 rounded-lg bg-ink-2/60 border border-[#1f3340] cursor-pointer">
+          <input type="radio" name="enc" checked={!encrypt} onChange={() => setEncrypt(false)} className="mt-1 accent-accent" />
+          <div><div className="text-sm font-medium text-zinc-100">{t.encryptOff}</div></div>
+        </label>
+        <label className="flex items-start gap-2 p-3 rounded-lg bg-ink-2/60 border border-accent/30 cursor-pointer">
+          <input type="radio" name="enc" checked={encrypt} onChange={() => setEncrypt(true)} className="mt-1 accent-accent" />
+          <div className="flex-1">
+            <div className="text-sm font-medium text-zinc-100 flex items-center gap-1"><ILock size={12} className="text-accent" />{t.encryptOn}</div>
+            <div className="text-xs text-zinc-500 mt-1">{t.encryptDesc}</div>
+          </div>
+        </label>
+      </div>
+      {encrypt && <Field label={t.password}><Input type="password" value={password} onChange={e => setPassword(e.target.value)} autoFocus /></Field>}
+      <div className="flex gap-2 mt-5">
+        <Btn variant="ghost" onClick={onClose} className="flex-1">{t.cancel}</Btn>
+        <Btn variant="primary" onClick={submit} className="flex-1" disabled={busy || (encrypt && !password)}>{t.save}</Btn>
+      </div>
+    </Modal>
+  );
+};
+
+const PasswordPromptModal = ({ lang, onSubmit, onClose }) => {
+  const t = T[lang];
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (!password) { setError(t.passwordRequired); return; }
+    setBusy(true); setError('');
+    try { await onSubmit(password); }
+    catch (e) { setError(t.passwordWrong); setBusy(false); }
+  };
+  return (
+    <Modal onClose={onClose} title={t.passwordPrompt}>
+      <Field label={t.password}><Input type="password" value={password} onChange={e => setPassword(e.target.value)} autoFocus onKeyDown={e => e.key === 'Enter' && submit()} /></Field>
+      {error && <div className="text-xs text-debit mt-2">{error}</div>}
+      <div className="flex gap-2 mt-5">
+        <Btn variant="ghost" onClick={onClose} className="flex-1">{t.cancel}</Btn>
+        <Btn variant="primary" onClick={submit} className="flex-1" disabled={busy}>{t.save}</Btn>
+      </div>
+    </Modal>
+  );
+};
+
+const ChangePasswordModal = ({ lang, onClose, onSubmit, notify }) => {
+  const t = T[lang];
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (next.length < 4) { notify(t.minPassword, 'error'); return; }
+    if (next !== confirm) { notify(t.passwordsNoMatch, 'error'); return; }
+    setBusy(true);
+    try { await onSubmit(current, next); notify('✓ ' + t.passwordChanged, 'success'); onClose(); }
+    catch (e) { notify(t.passwordWrong, 'error'); setBusy(false); }
+  };
+  return (
+    <Modal onClose={onClose} title={t.changePassword}>
+      <div className="space-y-3">
+        <Field label={t.currentPassword}><Input type="password" value={current} onChange={e => setCurrent(e.target.value)} autoFocus /></Field>
+        <Field label={t.newPassword}><Input type="password" value={next} onChange={e => setNext(e.target.value)} /></Field>
+        <Field label={t.confirmPassword}><Input type="password" value={confirm} onChange={e => setConfirm(e.target.value)} onKeyDown={e => e.key === 'Enter' && submit()} /></Field>
+      </div>
+      <div className="flex gap-2 mt-5">
+        <Btn variant="ghost" onClick={onClose} className="flex-1">{t.cancel}</Btn>
+        <Btn variant="primary" onClick={submit} className="flex-1" disabled={busy || !current || !next || !confirm}>{t.save}</Btn>
+      </div>
+    </Modal>
+  );
+};
+
+const DriveView = ({ lang, exportBackup, onClose, notify }) => {
+  const t = T[lang];
+  const [clientId, setClientId] = useState(localStorage.getItem(DRIVE_CLIENT_ID_KEY) || '');
+  const [pendingId, setPendingId] = useState(clientId);
+  const [busy, setBusy] = useState(false);
+  const isLocalFile = location.protocol === 'file:';
+  const saveClientId = () => { const v = pendingId.trim(); localStorage.setItem(DRIVE_CLIENT_ID_KEY, v); setClientId(v); notify('✓', 'success'); };
+  const uploadNow = async () => {
+    if (!clientId) return;
+    setBusy(true);
+    try {
+      const json = await exportBackup({ skipDownload: true });
+      const blob = new Blob([json], { type: 'application/json' });
+      await driveUpload(clientId, blob, 'mizan-backup-' + new Date().toISOString().slice(0,10) + '.json');
+      notify(t.driveUploaded, 'success');
+    } catch (e) { notify(t.driveError + ': ' + (e.message || ''), 'error'); }
+    setBusy(false);
+  };
+  return (
+    <Fragment>
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-[#1f3340]">
+        <button onClick={onClose} className="p-2 rounded-full hover:bg-ink-2 text-zinc-300">{lang === 'ar' ? <IChevronRight size={20} /> : <IArrowLeft size={20} />}</button>
+        <ICloud size={20} className="text-accent" />
+        <h2 className="text-lg font-semibold text-zinc-100">{t.googleDrive}</h2>
+      </div>
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="bg-ink-2/40 border border-[#1f3340] rounded-xl p-4 space-y-3">
+          <h3 className="font-semibold text-accent flex items-center gap-2"><ICloud size={16} />{t.driveTitle}</h3>
+          <p className="text-sm text-zinc-300 leading-relaxed">{t.driveExplain}</p>
+          <ol className="space-y-1.5 text-sm text-zinc-400">
+            <li>{t.driveStep1} <a href="https://console.cloud.google.com/" target="_blank" rel="noopener" className="text-accent underline">{t.open}</a></li>
+            <li>{t.driveStep2}</li><li>{t.driveStep3}</li><li>{t.driveStep4}</li><li>{t.driveStep5}</li>
+          </ol>
+          {isLocalFile && <div className="text-xs bg-debit/15 text-debit border border-debit/30 rounded-lg p-3">⚠ {t.driveLocalNote}</div>}
+        </div>
+        <div className="bg-ink-2/40 border border-[#1f3340] rounded-xl p-4 space-y-3">
+          <Field label={t.driveClientId}>
+            <div className="flex gap-2">
+              <Input type="text" value={pendingId} onChange={e => setPendingId(e.target.value)} placeholder="123-abc...apps.googleusercontent.com" />
+              <Btn variant="primary" onClick={saveClientId} disabled={!pendingId.trim()}>{t.driveSave}</Btn>
+            </div>
+          </Field>
+          {clientId && <Btn variant="primary" onClick={uploadNow} disabled={busy || isLocalFile} className="w-full flex items-center justify-center gap-2"><ICloud size={16} />{t.driveUpload}</Btn>}
+        </div>
+        <div className="bg-ink-2/40 border border-[#1f3340] rounded-xl p-4">
+          <p className="text-xs text-zinc-500 mb-2">{t.driveQuickSave}</p>
+          <Btn onClick={() => exportBackup({})} className="w-full"><IDownload size={14} className="inline mr-1" />{t.saveBackupMenu}</Btn>
+        </div>
+      </div>
+    </Fragment>
+  );
+};
+
+const SimpleView = ({ lang, title, body, onClose }) => (
+  <Fragment>
+    <div className="flex items-center gap-2 px-4 py-3 border-b border-[#1f3340]">
+      <button onClick={onClose} className="p-2 rounded-full hover:bg-ink-2 text-zinc-300">{lang === 'ar' ? <IChevronRight size={20} /> : <IArrowLeft size={20} />}</button>
+      <h2 className="text-lg font-semibold text-zinc-100">{title}</h2>
+    </div>
+    <div className="flex-1 overflow-y-auto p-4">
+      <div className="bg-ink-2/40 border border-[#1f3340] rounded-xl p-5">{body}</div>
+    </div>
+  </Fragment>
+);
+
+// ============== AUTH SCREEN (login + register tabs) ==============
+const AuthScreen = ({ lang, setLang, onLogin, onRegister, hasUsers, hasLegacyData, notify }) => {
+  const t = T[lang];
+  const [mode, setMode] = useState(hasUsers ? 'login' : 'register');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [migrate, setMigrate] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  const doLogin = async () => {
+    if (!username.trim() || !password) return;
+    setBusy(true);
+    try { await onLogin(username.trim().toLowerCase(), password); }
+    catch { notify(t.invalidLogin, 'error'); setBusy(false); }
+  };
+  const doRegister = async () => {
+    const u = username.trim().toLowerCase();
+    if (u.length < 2) { notify(t.minUsername, 'error'); return; }
+    if (password.length < 4) { notify(t.minPassword, 'error'); return; }
+    if (password !== confirm) { notify(t.passwordsNoMatch, 'error'); return; }
+    setBusy(true);
+    try { await onRegister(u, password, migrate && hasLegacyData); }
+    catch (e) { notify(String(e.message || e), 'error'); setBusy(false); }
+  };
+
+  return (
+    <div className="flex-1 flex items-center justify-center p-6">
+      <div className="w-full max-w-sm">
+        <div className="text-center mb-6">
+          <div className="w-20 h-20 mx-auto mb-3 rounded-full bg-accent/15 border border-accent/40 flex items-center justify-center text-accent shimmer"><MizanLogo size={48} /></div>
+          <h1 className="text-3xl font-bold text-accent">{t.appName}</h1>
+          <p className="text-xs text-zinc-500 mt-1 uppercase tracking-widest">{t.tagline}</p>
+        </div>
+
+        <div className="bg-ink-2/60 border border-accent/20 rounded-2xl p-6 space-y-4">
+          <div className="flex gap-1 bg-ink rounded-lg p-1 border border-[#1f3340]">
+            <button onClick={() => setMode('login')} className={'flex-1 py-2 rounded-md text-sm font-medium transition ' + (mode === 'login' ? 'bg-accent text-ink' : 'text-zinc-400')}>{t.login}</button>
+            <button onClick={() => setMode('register')} className={'flex-1 py-2 rounded-md text-sm font-medium transition ' + (mode === 'register' ? 'bg-accent text-ink' : 'text-zinc-400')}>{t.signUp}</button>
+          </div>
+
+          <div className="space-y-3">
+            <Field label={t.username}>
+              <Input value={username} onChange={e => setUsername(e.target.value.replace(/\s/g, ''))} autoFocus autoComplete="username" />
+            </Field>
+            <Field label={t.password}>
+              <Input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                onKeyDown={e => e.key === 'Enter' && (mode === 'login' ? doLogin() : null)} />
+            </Field>
+            {mode === 'register' && (
+              <Field label={t.confirmPassword}>
+                <Input type="password" value={confirm} onChange={e => setConfirm(e.target.value)} onKeyDown={e => e.key === 'Enter' && doRegister()} />
+              </Field>
+            )}
+            {mode === 'register' && hasLegacyData && (
+              <label className="flex items-start gap-2 p-3 rounded-lg bg-gold/10 border border-gold/30 cursor-pointer">
+                <input type="checkbox" checked={migrate} onChange={e => setMigrate(e.target.checked)} className="mt-0.5 accent-gold" />
+                <div className="text-xs text-zinc-200">{t.foundOldData}</div>
+              </label>
+            )}
+          </div>
+
+          <Btn variant="primary" onClick={mode === 'login' ? doLogin : doRegister} className="w-full" disabled={busy || !username.trim() || !password || (mode === 'register' && !confirm)}>
+            {mode === 'login' ? t.login : t.createAccount}
+          </Btn>
+
+          <p className="text-[11px] text-zinc-500 text-center leading-relaxed">{t.multiUserNote}</p>
+        </div>
+
+        <div className="text-center mt-4">
+          <button onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} className="text-xs text-zinc-500 hover:text-accent">
+            {lang === 'ar' ? 'English' : 'العربية'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ============== SIDEBAR ==============
+const Sidebar = ({ lang, currentUser, onClose, onAction }) => {
+  const t = T[lang];
+  const sections = [
+    [
+      { id: 'r-totals', label: t.rTotals, icon: IBars },
+      { id: 'r-details', label: t.rDetails, icon: IBars },
+      { id: 'r-categories', label: t.rCategories, icon: ITag },
+      { id: 'r-movement', label: t.rMovement, icon: ITimeline },
+    ],
+    [
+      { id: 'backup-save', label: t.saveBackupMenu, icon: IDb },
+      { id: 'backup-restore', label: t.restoreBackupMenu, icon: IUpload },
+      { id: 'drive', label: t.googleDrive, icon: ICloud },
+    ],
+    [
+      { id: 'calculator', label: t.calculator, icon: ICalc },
+      { id: 'converter', label: t.converter, icon: IRepeat },
+    ],
+    [
+      { id: 'contact', label: t.contactSupport, icon: IPhone },
+      { id: 'about', label: t.about, icon: IInfo },
+      { id: 'settings', label: t.settings, icon: ISettings },
+      { id: 'logout', label: t.logout, icon: ILogOut },
+    ],
+  ];
+  return (
+    <div className="fixed inset-0 z-40 bg-black/70" onClick={onClose}>
+      <div className={'absolute top-0 ' + (lang === 'ar' ? 'right-0 border-l' : 'left-0 border-r') + ' bottom-0 w-72 bg-ink-2 border-[#1f3340] py-4 overflow-y-auto'} onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-3 px-4">
+          <button onClick={() => { onAction('home'); onClose(); }} className="text-start flex items-center gap-2">
+            <MizanLogo size={28} className="text-accent" />
+            <div>
+              <div className="text-2xl text-accent font-bold tracking-tight">{t.appName}</div>
+              <div className="text-xs text-zinc-500">{t.tagline}</div>
+            </div>
+          </button>
+          <button onClick={onClose} className="text-zinc-400 hover:text-white"><IX size={20} /></button>
+        </div>
+        <div className="mx-4 mb-3 p-3 rounded-lg bg-ink/60 border border-accent/30 flex items-center gap-2">
+          <div className="w-8 h-8 rounded-full bg-accent/15 text-accent border border-accent/40 flex items-center justify-center shrink-0"><IUser size={16} /></div>
+          <div className="min-w-0"><div className="text-sm font-semibold text-zinc-100 truncate">{currentUser.username}</div></div>
+        </div>
+        {sections.map((sec, i) => (
+          <Fragment key={i}>
+            <nav className="px-2 space-y-0.5">
+              {sec.map(it => {
+                const Icon = it.icon;
+                const isLogout = it.id === 'logout';
+                return (
+                  <button key={it.id} onClick={() => { onAction(it.id); onClose(); }}
+                    className={'w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition ' + (isLogout ? 'hover:bg-debit/15 text-debit' : 'hover:bg-ink/60 text-zinc-200')}>
+                    <span className={'w-9 h-9 rounded-full border flex items-center justify-center shrink-0 ' + (isLogout ? 'bg-debit/10 border-debit/40 text-debit' : 'bg-accent/15 border-accent/30 text-accent')}><Icon size={16} /></span>
+                    {it.label}
+                  </button>
+                );
+              })}
+            </nav>
+            {i < sections.length - 1 && <div className="border-t border-[#1f3340] mx-4 my-2"></div>}
+          </Fragment>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ============== PRICES BAR ==============
+const PricesBar = ({ lang, prices, onRefresh, refreshing }) => {
+  const t = T[lang];
+  const Cell = ({ label, value, sub }) => (
+    <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-ink-2/60 border border-[#1f3340] shrink-0">
+      <span className="text-gold"><ICoins size={12} /></span>
+      <div>
+        <div className="text-[10px] uppercase tracking-wider text-zinc-500 leading-none">{label}</div>
+        <div className="text-sm font-semibold text-zinc-100 leading-tight">{value} <span className="text-[10px] text-zinc-500 font-normal">{sub}</span></div>
+      </div>
+    </div>
+  );
+  return (
+    <div className="flex items-center gap-2 overflow-x-auto" dir="ltr">
+      <Cell label={t.gold} value={prices.gold ? '$' + fmt(prices.gold) : '—'} sub={t.perOunce} />
+      <Cell label={t.silver} value={prices.silver ? '$' + fmt(prices.silver) : '—'} sub={t.perOunce} />
+      <Cell label="USD/SYP" value={prices.rates && prices.rates.SYP ? fmt(prices.rates.SYP) : '—'} sub="1$" />
+      <button onClick={onRefresh} disabled={refreshing} className="ml-auto p-1.5 rounded-md hover:bg-ink-2 text-zinc-400 disabled:opacity-50 shrink-0" title={t.refresh}>
+        <span className={refreshing ? 'inline-block animate-spin' : 'inline-block'}><IRefresh size={14} /></span>
+      </button>
+    </div>
+  );
+};
+
+// ============== APP ==============
+function App() {
+  const [users, setUsersState] = useState(loadUsers);
+  const [currentUser, setCurrentUser] = useState(() => {
+    const s = loadSession();
+    if (!s || !s.username) return null;
+    const u = loadUsers()[s.username];
+    if (!u) { clearSession(); return null; }
+    return { username: u.username };
+  });
+  const [preLoginLang, setPreLoginLang] = useState(localStorage.getItem('mizan_pre_lang') || 'ar');
+  const [data, setData] = useState(() => currentUser ? loadUserData(currentUser.username) : defaultData());
+  const [view, setView] = useState({ name: 'home' });
+  const [search, setSearch] = useState('');
+  const [showSidebar, setShowSidebar] = useState(false);
+  const [showCalc, setShowCalc] = useState(false);
+  const [showConverter, setShowConverter] = useState(false);
+  const [showAddCustomer, setShowAddCustomer] = useState(false);
+  const [showSaveBackup, setShowSaveBackup] = useState(false);
+  const [pendingDecrypt, setPendingDecrypt] = useState(null);
+  const [exportingCustomer, setExportingCustomer] = useState(null);
+  const [newName, setNewName] = useState('');
+  const [prices, setPrices] = useState({ gold: null, silver: null, rates: null });
+  const [refreshing, setRefreshing] = useState(false);
+  const [toast, setToast] = useState(null);
+  const fileInputRef = useRef(null);
+
+  const notify = useCallback((msg, type = 'info') => {
+    if (!msg) return;
+    setToast({ msg, type, id: Date.now() + Math.random() });
+  }, []);
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  const lang = currentUser ? data.settings.lang : preLoginLang;
+  const t = T[lang];
+  const isRtl = lang === 'ar';
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
+    document.title = lang === 'ar' ? 'ميزان' : 'Mizan';
+    if (!currentUser) localStorage.setItem('mizan_pre_lang', lang);
+  }, [lang, isRtl, currentUser]);
+
+  useEffect(() => { if (currentUser) saveUserData(currentUser.username, data); }, [data, currentUser]);
+  useEffect(() => { saveUsers(users); }, [users]);
+  useEffect(() => {
+    if (currentUser) {
+      setData(loadUserData(currentUser.username));
+      setView({ name: 'home' });
+      setSearch('');
+    }
+  }, [currentUser?.username]);
+
+  const refreshPrices = useCallback(async () => {
+    setRefreshing(true);
+    const result = { gold: null, silver: null, rates: null };
+    try { const r = await fetch('https://open.er-api.com/v6/latest/USD'); if (r.ok) { const j = await r.json(); if (j && j.rates) result.rates = j.rates; } } catch (e) {}
+    try { const r = await fetch('https://api.gold-api.com/price/XAU'); if (r.ok) { const j = await r.json(); if (j && j.price) result.gold = j.price; } } catch (e) {}
+    try { const r = await fetch('https://api.gold-api.com/price/XAG'); if (r.ok) { const j = await r.json(); if (j && j.price) result.silver = j.price; } } catch (e) {}
+    setPrices(result); setRefreshing(false);
+  }, []);
+  useEffect(() => { if (currentUser) refreshPrices(); }, [currentUser, refreshPrices]);
+
+  const setLang = (l) => {
+    if (currentUser) setData({ ...data, settings: { ...data.settings, lang: l } });
+    else setPreLoginLang(l);
+  };
+
+  // ===== Auth =====
+  const login = async (username, password) => {
+    const u = users[username];
+    if (!u) throw new Error('not_found');
+    const ok = await verifyPassword(password, u.passwordHash, u.salt);
+    if (!ok) throw new Error('wrong');
+    saveSession({ username });
+    setCurrentUser({ username: u.username });
+    notify('✓ ' + t.welcomeBack + ' ' + u.username, 'success');
+  };
+
+  const register = async (username, password, migrateLegacy) => {
+    if (users[username]) throw new Error(t.userExists);
+    const salt = newSalt();
+    const hash = await hashPassword(password, salt);
+    const newUser = { username, passwordHash: hash, salt: b64encode(salt), createdAt: new Date().toISOString() };
+    setUsersState(prev => ({ ...prev, [username]: newUser }));
+
+    let initialData = defaultData();
+    if (migrateLegacy) {
+      const legacy = localStorage.getItem(LEGACY_DATA_KEY);
+      if (legacy) {
+        const parsed = safeJSON(legacy, null);
+        if (parsed && parsed.customers && parsed.settings) {
+          initialData = parsed;
+          try { localStorage.removeItem(LEGACY_DATA_KEY); } catch (e) {}
+        }
+      }
+    }
+    saveUserData(username, initialData);
+    saveSession({ username });
+    setCurrentUser({ username });
+    notify('✓ ' + t.welcome, 'success');
+  };
+
+  const logout = () => {
+    clearSession();
+    setCurrentUser(null);
+    setData(defaultData());
+    setView({ name: 'home' });
+  };
+
+  const changeMyPassword = async (current, next) => {
+    const u = users[currentUser.username];
+    const ok = await verifyPassword(current, u.passwordHash, u.salt);
+    if (!ok) throw new Error('wrong_current');
+    const salt = newSalt();
+    const hash = await hashPassword(next, salt);
+    setUsersState(prev => ({ ...prev, [currentUser.username]: { ...u, passwordHash: hash, salt: b64encode(salt) } }));
+  };
+
+  // ===== Data =====
+  const updateCustomer = (updated) => setData(prev => ({ ...prev, customers: prev.customers.map(c => c.id === updated.id ? updated : c) }));
+  const addCustomer = () => {
+    const n = newName.trim();
+    if (!n) return;
+    if (data.customers.some(c => c.name.toLowerCase() === n.toLowerCase())) {
+      if (!window.confirm('"' + n + '"?')) return;
+    }
+    setData(prev => ({ ...prev, customers: [{ id: uid(), name: n, transactions: [] }, ...prev.customers] }));
+    setNewName(''); setShowAddCustomer(false);
+  };
+  const deleteCustomer = (id) => {
+    if (!window.confirm(t.confirmDelete)) return;
+    setData(prev => ({ ...prev, customers: prev.customers.filter(c => c.id !== id) }));
+    if (view.name === 'customer' && view.id === id) setView({ name: 'home' });
+  };
+  const customerBal = (c) => {
+    const b = {};
+    for (const tx of c.transactions) b[tx.currency] = (b[tx.currency] || 0) + (tx.type === 'forHim' ? tx.amount : -tx.amount);
+    return b;
+  };
+  const knownCategories = useMemo(() => {
+    const s = new Set();
+    for (const c of data.customers) for (const tx of c.transactions) if (tx.category) s.add(tx.category);
+    return Array.from(s);
+  }, [data]);
+  const filtered = data.customers.filter(c => c.name.toLowerCase().includes(search.toLowerCase()));
+
+  let grandF = 0, grandO = 0;
+  for (const c of data.customers) for (const tx of c.transactions) {
+    if (tx.currency !== data.settings.defaultCurrency) continue;
+    if (tx.type === 'forHim') grandF += tx.amount; else grandO += tx.amount;
+  }
+
+  // ===== Backup =====
+  const performBackup = async (password) => {
+    const json = JSON.stringify(data, null, 2);
+    const finalContent = password ? await encryptJSON(json, password) : json;
+    const ext = password ? 'mizan' : 'json';
+    const filename = 'mizan-' + (currentUser ? currentUser.username + '-' : '') + new Date().toISOString().slice(0,10) + (password ? '-encrypted' : '') + '.' + ext;
+    downloadFile(finalContent, filename, 'application/json');
+    return finalContent;
+  };
+  const exportBackup = async (opts) => {
+    if (opts && opts.skipDownload) return JSON.stringify(data, null, 2);
+    setShowSaveBackup(true);
+  };
+  const onImportFile = (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const r = new FileReader();
+    r.onload = (ev) => {
+      const txt = ev.target.result;
+      try {
+        const parsed = JSON.parse(txt);
+        if (parsed && parsed.mizan_encrypted) setPendingDecrypt(txt);
+        else if (parsed && parsed.customers && parsed.settings) {
+          if (window.confirm(t.restoreWarning)) { setData(parsed); notify('✓', 'success'); }
+        } else notify('Invalid backup file', 'error');
+      } catch { notify('Invalid backup file', 'error'); }
+    };
+    r.readAsText(file);
+    e.target.value = '';
+  };
+  const decryptAndLoad = async (password) => {
+    const decrypted = await decryptJSON(pendingDecrypt, password);
+    const parsed = JSON.parse(decrypted);
+    if (!parsed || !parsed.customers || !parsed.settings) throw new Error('invalid');
+    if (window.confirm(t.restoreWarning)) { setData(parsed); notify('✓', 'success'); }
+    setPendingDecrypt(null);
+  };
+
+  const handleAction = (id) => {
+    if (id === 'home') setView({ name: 'home' });
+    else if (id === 'r-totals') setView({ name: 'reports', tab: 'totals' });
+    else if (id === 'r-details') setView({ name: 'reports', tab: 'details' });
+    else if (id === 'r-categories') setView({ name: 'reports', tab: 'categories' });
+    else if (id === 'r-movement') setView({ name: 'reports', tab: 'movement' });
+    else if (id === 'backup-save') setShowSaveBackup(true);
+    else if (id === 'backup-restore') fileInputRef.current && fileInputRef.current.click();
+    else if (id === 'drive') setView({ name: 'drive' });
+    else if (id === 'calculator') setShowCalc(true);
+    else if (id === 'converter') setShowConverter(true);
+    else if (id === 'contact') setView({ name: 'contact' });
+    else if (id === 'about') setView({ name: 'about' });
+    else if (id === 'settings') setView({ name: 'settings' });
+    else if (id === 'logout') {
+      if (window.confirm(t.confirmLogout)) { setShowSaveBackup(true); }
+      else logout();
+    }
+  };
+
+  const currentCustomer = view.name === 'customer' ? data.customers.find(c => c.id === view.id) : null;
+  const hasUsers = Object.keys(users).length > 0;
+  const hasLegacyData = !!localStorage.getItem(LEGACY_DATA_KEY);
+
+  return (
+    <ErrorBoundary lang={lang}>
+      <div dir={isRtl ? 'rtl' : 'ltr'} className="min-h-screen flex flex-col bg-ink text-zinc-100">
+        <input ref={fileInputRef} type="file" accept=".json,.mizan,application/json" onChange={onImportFile} className="hidden" />
+        <TopBanner lang={lang} />
+
+        <div className="max-w-3xl mx-auto w-full flex-1 flex flex-col bg-ink">
+          {!currentUser && (
+            <AuthScreen lang={lang} setLang={setLang} onLogin={login} onRegister={register} hasUsers={hasUsers} hasLegacyData={hasLegacyData} notify={notify} />
+          )}
+
+          {currentUser && (
+            <Fragment>
+              <header className="sticky top-0 z-20 bg-ink/95 backdrop-blur border-b border-[#1f3340]">
+                <div className="px-3 pt-3 pb-2"><PricesBar lang={lang} prices={prices} onRefresh={refreshPrices} refreshing={refreshing} /></div>
+                <div className="flex items-center gap-2 px-3 pb-3">
+                  <button onClick={() => setShowSidebar(true)} className="p-2 rounded-md hover:bg-ink-2 text-zinc-300"><IMenu size={20} /></button>
+                  <button onClick={() => setView({ name: 'home' })} className="flex-1 text-start flex items-center gap-2" title={t.home}>
+                    <MizanLogo size={26} className="text-accent shrink-0" />
+                    <div>
+                      <div className="text-2xl text-accent font-bold leading-none tracking-tight">{t.appName}</div>
+                      <div className="text-[10px] text-zinc-500 uppercase tracking-widest">{t.tagline}</div>
+                    </div>
+                  </button>
+                  {view.name !== 'home' && (
+                    <button onClick={() => setView({ name: 'home' })} className="p-2 rounded-md hover:bg-ink-2 text-accent" title={t.home}><IHome size={18} /></button>
+                  )}
+                  <button onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')} className="p-2 rounded-md hover:bg-ink-2 text-zinc-300 text-xs flex items-center gap-1" title={t.language}>
+                    <ILang size={16} /><span>{lang === 'ar' ? 'EN' : 'ع'}</span>
+                  </button>
+                  <button onClick={() => setShowCalc(true)} className="p-2 rounded-md hover:bg-ink-2 text-accent" title={t.calculator}><ICalc size={18} /></button>
+                </div>
+              </header>
+
+              <main className="flex-1 flex flex-col">
+                {view.name === 'home' && (
+                  <Fragment>
+                    <div className="p-3">
+                      <div className="relative">
+                        <span className={'absolute top-1/2 -translate-y-1/2 ' + (isRtl ? 'right-3' : 'left-3') + ' text-zinc-500'}><ISearch size={16}/></span>
+                        <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t.search}
+                          className={'w-full bg-ink-2 border border-[#1f3340] rounded-lg ' + (isRtl ? 'pr-9 pl-3' : 'pl-9 pr-3') + ' py-2.5 text-zinc-100 focus:border-accent focus:outline-none'} />
+                      </div>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto pb-40">
+                      {filtered.length === 0 ? (
+                        <div className="p-8 text-center text-zinc-500 text-sm">{t.noCustomers}</div>
+                      ) : (
+                        <ul className="divide-y divide-[#1f3340]/60">
+                          {filtered.map(c => {
+                            const b = customerBal(c);
+                            const ents = Object.keys(b).filter(k => b[k] !== 0);
+                            return (
+                              <li key={c.id} className="flex items-center hover:bg-ink-2/50">
+                                <button onClick={() => setView({ name: 'customer', id: c.id })} className="flex-1 text-start px-4 py-3 flex items-center gap-3 min-w-0">
+                                  <div className="w-10 h-10 rounded-full bg-accent/15 border border-accent/30 flex items-center justify-center text-accent font-semibold shrink-0">{c.name.charAt(0).toUpperCase()}</div>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="font-medium text-zinc-100 truncate">{c.name}</div>
+                                    {ents.length === 0 ? (<div className="text-xs text-zinc-500">{t.balance}: 0</div>) : (
+                                      <div className="flex flex-wrap gap-1 mt-0.5">
+                                        {ents.map(cur => {
+                                          const bal = b[cur];
+                                          const cls = bal > 0 ? 'bg-credit/15 text-credit border-credit/30' : 'bg-debit/15 text-debit border-debit/30';
+                                          return <span key={cur} className={'text-xs px-1.5 py-0.5 rounded border ' + cls}>{fmt(Math.abs(bal))} {cur}</span>;
+                                        })}
+                                      </div>
+                                    )}
+                                  </div>
+                                </button>
+                                <button onClick={() => setExportingCustomer(c)} className="p-2.5 text-accent/70 hover:text-accent hover:bg-accent/10 rounded-md" title={t.exportFor + ' ' + c.name}>
+                                  <IDownload size={16} />
+                                </button>
+                                <button onClick={() => deleteCustomer(c.id)} className="p-2.5 text-zinc-600 hover:text-debit hover:bg-debit/10 rounded-md" title={t.delete}>
+                                  <ITrash size={14} />
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div className="fixed bottom-0 left-0 right-0 bg-ink/95 backdrop-blur border-t border-[#1f3340] z-10">
+                      <div className="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
+                        <div className="flex-1 text-xs">
+                          <div className="text-credit">{t.totalForHim}: {fmt(grandF)} {data.settings.defaultCurrency}</div>
+                          <div className="text-debit">{t.totalOnHim}: {fmt(grandO)} {data.settings.defaultCurrency}</div>
+                        </div>
+                        <button onClick={() => setShowConverter(true)} className="p-2.5 rounded-full bg-ink-2 hover:bg-[#16252e] text-accent border border-[#1f3340]" title={t.converter}><IRepeat size={20} /></button>
+                        <button onClick={() => setShowAddCustomer(true)} className="w-16 h-16 rounded-full bg-accent hover:brightness-110 text-ink flex items-center justify-center shadow-2xl shadow-accent/40 ring-4 ring-accent/20" title={t.addCustomer}>
+                          <IPlus size={30} />
+                        </button>
+                      </div>
+                    </div>
+                  </Fragment>
+                )}
+
+                {view.name === 'customer' && currentCustomer && (
+                  <CustomerView customer={currentCustomer} lang={lang} defaultCurrency={data.settings.defaultCurrency} prices={prices} knownCategories={knownCategories} onBack={() => setView({ name: 'home' })} onUpdate={updateCustomer} notify={notify} />
+                )}
+                {view.name === 'reports' && <Reports data={data} lang={lang} defaultTab={view.tab} onClose={() => setView({ name: 'home' })} notify={notify} />}
+                {view.name === 'settings' && <SettingsView data={data} lang={lang} currentUser={currentUser} onClose={() => setView({ name: 'home' })} onUpdate={setData} onChangePassword={changeMyPassword} notify={notify} />}
+                {view.name === 'drive' && <DriveView lang={lang} exportBackup={exportBackup} onClose={() => setView({ name: 'home' })} notify={notify} />}
+
+                {view.name === 'about' && (
+                  <SimpleView lang={lang} title={t.about} onClose={() => setView({ name: 'home' })}
+                    body={
+                      <div className="space-y-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-14 h-14 rounded-full bg-accent/15 border border-accent/40 flex items-center justify-center text-accent"><MizanLogo size={36} /></div>
+                          <div>
+                            <h3 className="text-2xl text-accent font-bold">{t.welcome}</h3>
+                            <p className="text-xs text-zinc-500">{t.tagline}</p>
+                          </div>
+                        </div>
+                        <ul className="text-sm text-zinc-400 space-y-2 list-disc pl-5">
+                          <li>{lang === 'ar' ? 'تسجيل دخول متعدد المستخدمين، كل مستخدم له بياناته' : 'Multi-user login, each user has private data'}</li>
+                          <li>{lang === 'ar' ? '50+ عملة عالمية' : '50+ world currencies'}</li>
+                          <li>{lang === 'ar' ? 'أسعار مباشرة للذهب والفضة والدولار' : 'Live gold, silver, USD/SYP prices'}</li>
+                          <li>{lang === 'ar' ? 'تصدير التقارير: PDF, Excel, Word لكل حساب' : 'Per-account reports: PDF, Excel, Word'}</li>
+                          <li>{lang === 'ar' ? 'نسخ احتياطي مشفر بكلمة مرور' : 'Password-encrypted backups'}</li>
+                          <li>{lang === 'ar' ? 'يعمل بدون إنترنت' : 'Works offline'}</li>
+                        </ul>
+                        <div className="border-t border-[#1f3340] pt-3 text-xs text-zinc-500">
+                          <div>v3.0</div>
+                          <div className="mt-1">{t.storageNote}</div>
+                        </div>
+                      </div>
+                    } />
+                )}
+                {view.name === 'contact' && (
+                  <SimpleView lang={lang} title={t.contactSupport} onClose={() => setView({ name: 'home' })}
+                    body={<p className="text-sm text-zinc-300 leading-relaxed">{t.contactBody}</p>} />
+                )}
+              </main>
+            </Fragment>
+          )}
+        </div>
+
+        <BottomBanner lang={lang} />
+
+        {currentUser && showSidebar && <Sidebar lang={lang} currentUser={currentUser} onClose={() => setShowSidebar(false)} onAction={handleAction} />}
+        {showCalc && <Calculator lang={lang} onClose={() => setShowCalc(false)} />}
+        {currentUser && showConverter && <Converter lang={lang} prices={prices} onClose={() => setShowConverter(false)} />}
+        {currentUser && showAddCustomer && (
+          <Modal onClose={() => setShowAddCustomer(false)} title={t.addCustomer}>
+            <Input autoFocus value={newName} onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === 'Enter' && addCustomer()} placeholder={t.customerName} />
+            <div className="flex gap-2 mt-4">
+              <Btn variant="ghost" onClick={() => setShowAddCustomer(false)} className="flex-1">{t.cancel}</Btn>
+              <Btn variant="primary" onClick={addCustomer} className="flex-1" disabled={!newName.trim()}>{t.save}</Btn>
+            </div>
+          </Modal>
+        )}
+        {currentUser && showSaveBackup && (
+          <SaveBackupModal lang={lang} onClose={() => setShowSaveBackup(false)} onSave={performBackup} notify={notify} />
+        )}
+        {currentUser && pendingDecrypt && (
+          <PasswordPromptModal lang={lang} onClose={() => setPendingDecrypt(null)} onSubmit={decryptAndLoad} />
+        )}
+        {currentUser && exportingCustomer && (
+          <ExportAccountModal customer={exportingCustomer} lang={lang} onClose={() => setExportingCustomer(null)} notify={notify} />
+        )}
+        <Toast toast={toast} />
+      </div>
+    </ErrorBoundary>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
